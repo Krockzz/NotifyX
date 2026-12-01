@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, Box, ChevronDown, LayoutDashboard, ListChecks, LogOut, Settings } from "lucide-react";
 import { Form, Link, useNavigation } from "react-router";
+import NotifyXMark from "../NotifyXMark.jsx";
 import { getEmailInitial } from "../../utils/getEmailInitial.js";
 
 const primaryLinks = [
@@ -46,7 +47,7 @@ export default function DashboardNavbar({ user }) {
         <div className="flex shrink-0 items-center gap-3">
           <Link to="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="NotifyX overview">
             <span className="grid size-8 place-items-center rounded-lg border border-violet-300/20 bg-violet-400/10 text-violet-200">
-              <Bell size={17} aria-hidden="true" />
+              <NotifyXMark size={19} />
             </span>
             <span className="text-[15px] font-semibold tracking-tight text-slate-100">
               Notify<span className="text-violet-300">X</span>

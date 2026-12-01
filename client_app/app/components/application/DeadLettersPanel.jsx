@@ -1,5 +1,5 @@
 import { Archive, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { useLocation, useNavigate, useNavigation, useRevalidator } from "react-router";
+import { Link, useLocation, useNavigate, useNavigation, useRevalidator } from "react-router";
 
 const STATUS_STYLES = {
   PENDING: "border-amber-300/20 bg-amber-300/[0.07] text-amber-200",
@@ -73,7 +73,7 @@ export function DeadLettersSkeleton() {
   );
 }
 
-function DeadLettersTable({ deadLetters }) {
+function DeadLettersTable({ appId, deadLetters }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[1080px] border-collapse text-left">
@@ -96,9 +96,15 @@ function DeadLettersTable({ deadLetters }) {
             return (
               <tr key={deadLetterId} className="transition-colors hover:bg-surface-2/30">
                 <td className="px-4 py-4">
-                  <code className="rounded-md border border-border bg-bg-base/70 px-2 py-1 font-mono text-[11px] text-slate-300" title={deadLetterId}>
-                    {shortenIdentifier(deadLetterId)}
-                  </code>
+                  <Link
+                    to={`/dashboard/${encodeURIComponent(appId)}/dlq/${encodeURIComponent(deadLetterId)}`}
+                    aria-label={`View dead letter ${deadLetterId}`}
+                    className="inline-flex rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+                  >
+                    <code className="rounded-md border border-border bg-bg-base/70 px-2 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-violet-300/35 hover:text-violet-200" title={deadLetterId}>
+                      {shortenIdentifier(deadLetterId)}
+                    </code>
+                  </Link>
                 </td>
                 <td className="px-4 py-4">
                   <code className="rounded-md border border-border bg-bg-base/70 px-2 py-1 font-mono text-[11px] text-slate-300" title={notificationId}>
@@ -260,7 +266,7 @@ export default function DeadLettersPanel({ appId, application, deadLetters, pagi
         ) : deadLetters.length === 0 ? (
           <EmptyState />
         ) : (
-          <DeadLettersTable deadLetters={deadLetters} />
+          <DeadLettersTable appId={appId} deadLetters={deadLetters} />
         )}
 
         {!error && (

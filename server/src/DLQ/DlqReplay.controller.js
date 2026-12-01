@@ -173,6 +173,115 @@ const getDashboardDeadLettersController = async (req, res) => {
     }
 };
 
+const getDashboardDeadLetterByIdController = async (req, res) => {
+    try {
+        const { appId, deadLetterId } = req.params;
+
+        if (!appId || !deadLetterId) {
+            return res.status(400).json({
+                success: false,
+                message: "Application ID and dead letter ID are required"
+            });
+        }
+
+        const application = await prisma.application.findFirst({
+            where: {
+                id: appId,
+                userId: req.user.id
+            },
+            select: {
+                id: true
+            }
+        });
+
+        if (!application) {
+            return res.status(404).json({
+                success: false,
+                message: "Application not found"
+            });
+        }
+
+        const deadLetter = await prisma.deadLetter.findFirst({
+            where: {
+                id: deadLetterId,
+                appId: application.id
+            },
+            select: {
+                id: true,
+                eventId: true,
+                notificationId: true,
+                channelType: true,
+                attemptCount: true,
+                reason: true,
+                lastError: true,
+                status: true,
+                created_at: true,
+                resolved_at: true,
+                notification: {
+                    select: {
+                        id: true,
+                        channelType: true,
+                        recipientTarget: true,
+                        subject: true,
+                        status: true,
+                        scheduledAt: true,
+                        created_at: true,
+                        updated_at: true,
+                        event: {
+                            select: {
+                                id: true,
+                                eventTypeId: true,
+                                routingKey: true,
+                                payload: true,
+                                created_at: true,
+                                eventType: {
+                                    select: {
+                                        eventCode: true
+                                    }
+                                }
+                            }
+                        },
+                        deliveryAttempts: {
+                            orderBy: {
+                                attemptNumber: "asc"
+                            },
+                            select: {
+                                id: true,
+                                attemptNumber: true,
+                                provider: true,
+                                status: true,
+                                errorReason: true,
+                                created_at: true,
+                                nextRetryAt: true
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        if (!deadLetter) {
+            return res.status(404).json({
+                success: false,
+                message: "Dead letter not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Dead letter details retrieved successfully",
+            data: deadLetter
+        });
+    } catch (error) {
+        console.error("Dashboard DLQ Details Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve dead letter details"
+        });
+    }
+};
+
 const replayDeadLetterController = async (req, res) => {
     try {
         const { deadLetterId } = req.params;
@@ -222,6 +331,7 @@ export {
     replayDeadLetterController,
     getDeadLetters,
     getDeadLettersController,
-    getDashboardDeadLettersController
+    getDashboardDeadLettersController,
+    getDashboardDeadLetterByIdController
 
  };

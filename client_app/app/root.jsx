@@ -6,6 +6,7 @@ import {
   Scripts,
   ScrollRestoration,
 } from "react-router";
+import NotifyXMark from "./components/NotifyXMark.jsx";
 import "./app.css";
 
 export function links() {
@@ -55,7 +56,7 @@ export function ErrorBoundary({ error }) {
   return (
     <main className="error-page">
       <a className="brand" href="/" aria-label="NotifyX home">
-        <span className="brand-mark" aria-hidden="true">N</span>Notify<span>X</span>
+        <span className="brand-mark"><NotifyXMark size={19} /></span>Notify<span>X</span>
       </a>
       <h1>{title}</h1>
       <p>{message}</p>

@@ -9,6 +9,7 @@ import {
   Radio,
   Webhook,
 } from "lucide-react";
+import NotifyXMark from "../NotifyXMark.jsx";
 
 const workflowItems = [
   { icon: Bell, label: "Event received", detail: "order.confirmed", state: "Complete" },
@@ -30,7 +31,7 @@ export default function SignupVisual() {
 
         <div className="signup-preview" aria-label="Illustrative notification delivery dashboard">
           <div className="signup-preview-topbar">
-            <div className="signup-preview-brand"><span><Bell size={14} /></span> NotifyX <small>WORKSPACE</small></div>
+            <div className="signup-preview-brand"><span><NotifyXMark size={15} /></span> NotifyX <small>WORKSPACE</small></div>
             <span className="signup-live"><i /> LIVE PREVIEW</span>
           </div>
           <div className="signup-preview-body">

@@ -1,4 +1,5 @@
 import { Bell, Check, Radio, Smartphone, Zap } from "lucide-react";
+import NotifyXMark from "../NotifyXMark.jsx";
 
 export default function DashboardPreview() {
   return (
@@ -6,7 +7,7 @@ export default function DashboardPreview() {
       <div className="dashboard-glow" aria-hidden="true" />
       <div className="dashboard-window">
         <aside className="dashboard-sidebar" aria-label="Preview navigation">
-          <div className="dashboard-brand"><span className="dashboard-brand-mark"><Bell size={13} /></span> NotifyX <span className="sidebar-caret">⌄</span></div>
+          <div className="dashboard-brand"><span className="dashboard-brand-mark"><NotifyXMark size={15} /></span> NotifyX <span className="sidebar-caret">⌄</span></div>
           <span className="sidebar-label">WORKSPACE</span>
           <div className="sidebar-item active"><span className="sidebar-symbol">◫</span> Overview</div>
           <div className="sidebar-item"><span className="sidebar-symbol">↗</span> Events</div>

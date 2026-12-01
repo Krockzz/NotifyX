@@ -12,6 +12,7 @@
   --color-text-primary: var(--color-primary-text);
   --color-text-secondary: var(--color-secondary-text);
   --color-accent-primary: var(--color-primary-accent);
+  --color-accent-secondary: var(--color-secondary-accent);
   --color-accent-hover: var(--color-hover-accent);
   --color-accent-tint: var(--color-violet-tint);
   --color-status-success: var(--color-success);
@@ -46,7 +47,9 @@
   --color-cyan-300: var(--color-queued);
   --color-cyan-400: var(--color-queued);
   --color-sky-300: var(--color-queued);
-  --color-teal-200: var(--color-queued);
+  --color-teal-200: var(--color-secondary-accent);
+  --color-teal-300: var(--color-secondary-accent);
+  --color-teal-400: var(--color-secondary-accent);
   --color-rose-300: var(--color-error);
   --color-rose-400: var(--color-error);
   --color-rose-500: var(--color-error);
@@ -63,6 +66,7 @@
   --color-surface-level-2: #1d1d24;
   --color-border-subtle: #302b42;
   --color-primary-accent: #8b5cf6;
+  --color-secondary-accent: #2dd4bf;
   --color-hover-accent: #a855f7;
   --color-violet-tint: rgb(139 92 246 / 15%);
   --color-success: #00f5a0;
@@ -109,6 +113,8 @@
 }
 
 * { box-sizing: border-box; }
+svg.lucide { flex-shrink: 0; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+.notifyx-mark { display: block; flex-shrink: 0; color: var(--color-primary-accent); }
 html { min-width: 320px; overflow-x: clip; background: var(--color-background); }
 body { margin: 0; min-width: 320px; min-height: 100vh; overflow-x: clip; background: var(--color-background); }
 body::before { position: fixed; z-index: -1; inset: 0; content: ""; opacity: .14; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E"); }

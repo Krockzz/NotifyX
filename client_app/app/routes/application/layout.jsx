@@ -77,10 +77,14 @@ export default function ApplicationLayout() {
   const currentSection = pathSegments[2] || "overview";
   const eventDetailsPath = `/dashboard/${encodeURIComponent(appId)}/events/`;
   const notificationDetailsPath = `/dashboard/${encodeURIComponent(appId)}/notifications/`;
+  const deadLetterDetailsPath = `/dashboard/${encodeURIComponent(appId)}/dlq/`;
   const isOpeningEventDetails = navigation.state === "loading"
     && navigation.location?.pathname.startsWith(eventDetailsPath);
   const isOpeningNotificationDetails = navigation.state === "loading"
     && navigation.location?.pathname.startsWith(notificationDetailsPath);
+  const isOpeningDeadLetterDetails = navigation.state === "loading"
+    && navigation.location?.pathname.startsWith(deadLetterDetailsPath)
+    && navigation.location.pathname !== deadLetterDetailsPath.slice(0, -1);
 
   return (
     <div className="workspace-dashboard min-h-screen">
@@ -96,7 +100,7 @@ export default function ApplicationLayout() {
             user={user}
           />
           <div className="min-w-0 application-detail-panel-enter">
-            {isOpeningEventDetails || isOpeningNotificationDetails
+            {isOpeningEventDetails || isOpeningNotificationDetails || isOpeningDeadLetterDetails
               ? <EventDetailsSkeleton />
               : <Outlet context={{ appId, application, user }} />
             }
