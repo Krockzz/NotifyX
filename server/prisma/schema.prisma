@@ -151,7 +151,7 @@ model Event {
 
   apiKeyId String?
 
-  routingKey String? @db.VarChar(255)
+  routingKey String? @db.VarChar(255) // only being used for managing the ordering in kafka topics
 
   payload    Json
   created_at DateTime @default(now())
@@ -175,7 +175,7 @@ model EventTypeChannel {
   id            String      @id @default(uuid())
   eventTypeId   String
   channelType   ChannelType
-  recipientPath String?     @db.VarChar(255)
+  recipientPath String?     @db.VarChar(255)  // this is wrt channel
   isEnabled     Boolean     @default(true)
   created_at    DateTime    @default(now())
 
