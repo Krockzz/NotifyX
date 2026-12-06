@@ -158,6 +158,14 @@ const recoverStaleProcessingAttempt = async ({ attempt }) => {
                 }
             });
 
+            if (!retry) {
+                return {
+                    recovered: true,
+                    retryScheduled: false,
+                    reason: "RETRY_ALREADY_SCHEDULED"
+                };
+            }
+
             return {
                 recovered: true,
                 retryScheduled: true,

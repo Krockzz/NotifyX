@@ -11,6 +11,7 @@ import router7 from  "./routers/apiKey.router.js"
 import router8 from "./routers/EntityGrp.router.js"
 import router9 from "../src/DLQ/DlqReplay.routes.js"
 import router10 from "./routers/Notification.router.js"
+import auditLedgerRouter from "./routers/auditLedger.router.js"
 
 const app = express() 
 
@@ -40,5 +41,6 @@ app.use("/api/v1/apiKey" , router7)
 app.use("/api/v1/Entity", router8)
 app.use("/api/v1/DLQ" , router9 )
 app.use("/api/v1/notification" , router10)
+app.use("/api/v1/audit-logs", auditLedgerRouter)
 
 export {app}

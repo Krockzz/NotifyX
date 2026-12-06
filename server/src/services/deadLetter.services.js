@@ -1,5 +1,9 @@
 
 import prisma from "../DB/index.js";
+import {
+    sanitizeAuditErrorReason,
+    writeAuditEntry
+} from "./auditLedger.services.js";
 
 const createNotificationDLQ = async ({
     tx,
@@ -31,19 +35,20 @@ const createNotificationDLQ = async ({
         }
     });
 
-    await tx.auditLedger.create({
-        data: {
-            appId: notification.event.appId,
-            eventId: notification.eventId,
-            notificationId: notification.id,
-            action: "DELIVERY_DLQ",
-            status: "FAILED",
-            metadata: {
-                channel: notification.channelType,
-                attemptCount,
-                reason,
-                lastError: lastError ?? null
-            }
+    await writeAuditEntry({
+        tx,
+        appId: notification.event.appId,
+        eventId: notification.eventId,
+        notificationId: notification.id,
+        action: "DELIVERY_DLQ",
+        status: "FAILED",
+        metadata: {
+            channelType: notification.channelType,
+            attemptNumber: attemptCount,
+            reason,
+            errorReason: lastError
+                ? sanitizeAuditErrorReason(lastError)
+                : null
         }
     });
 

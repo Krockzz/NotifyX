@@ -1,5 +1,6 @@
 import prisma from "../DB/index.js";
 import { randomUUID } from "node:crypto";
+import { sanitizeAuditErrorReason, writeAuditEntry } from "./auditLedger.services.js";
 
 
 const claimDeliveryAttempt = async ({
@@ -57,6 +58,42 @@ const claimDeliveryAttempt = async ({
                     notificationId,
                     attemptNumber
                 }
+            },
+            select: {
+                id: true,
+                notificationId: true,
+                attemptNumber: true,
+                provider: true,
+                notification: {
+                    select: {
+                        channelType: true,
+                        eventId: true,
+                        event: {
+                            select: {
+                                id: true,
+                                appId: true
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        if (!attempt?.notification?.event) {
+            throw new Error("Could not load the event context for the claimed delivery attempt.");
+        }
+
+        await writeAuditEntry({
+            tx,
+            appId: attempt.notification.event.appId,
+            eventId: attempt.notification.event.id,
+            notificationId: attempt.notificationId,
+            action: "DELIVERY_ATTEMPT_STARTED",
+            status: "PROCESSING",
+            metadata: {
+                channelType: attempt.notification.channelType,
+                attemptNumber: attempt.attemptNumber,
+                provider: attempt.provider
             }
         });
 
@@ -77,9 +114,39 @@ const markAttemptSuccess = async ({
   providerMessageId
 }) => {
   return prisma.$transaction(async (tx) => {
+    const attempt = await tx.deliveryAttempt.findUnique({
+      where: { id: attemptId },
+      select: {
+        notificationId: true,
+        attemptNumber: true,
+        provider: true,
+        notification: {
+          select: {
+            channelType: true,
+            eventId: true,
+            event: {
+              select: {
+                id: true,
+                appId: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+        if (
+          !attempt ||
+          attempt.notificationId !== notificationId ||
+          !attempt.notification.event
+        ) {
+      return false;
+    }
+
     const result = await tx.deliveryAttempt.updateMany({
       where: {
         id: attemptId,
+        notificationId,
         status: "PROCESSING",
         workerClaimToken: claimToken
       },
@@ -106,6 +173,20 @@ const markAttemptSuccess = async ({
       }
     });
 
+    await writeAuditEntry({
+      tx,
+      appId: attempt.notification.event.appId,
+      eventId: attempt.notification.event.id,
+      notificationId,
+      action: "DELIVERY_ATTEMPT_SUCCEEDED",
+      status: "SUCCESS",
+      metadata: {
+        channelType: attempt.notification.channelType,
+        attemptNumber: attempt.attemptNumber,
+        provider: attempt.provider
+      }
+    });
+
     return true;
   });
 };
@@ -117,9 +198,35 @@ const markAttemptFailed = async ({
   errorReason
 }) => {
   const markFailed = async (transaction) => {
+    const attempt = await transaction.deliveryAttempt.findUnique({
+      where: { id: attemptId },
+      select: {
+        notificationId: true,
+        attemptNumber: true,
+        provider: true,
+        notification: {
+          select: {
+            channelType: true,
+            eventId: true,
+            event: {
+              select: {
+                id: true,
+                appId: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!attempt?.notification?.event) {
+      return false;
+    }
+
     const result = await transaction.deliveryAttempt.updateMany({
       where: {
         id: attemptId,
+        notificationId: attempt.notificationId,
         status: "PROCESSING",
         workerClaimToken: claimToken
       },
@@ -131,7 +238,26 @@ const markAttemptFailed = async ({
       }
     });
 
-    return result.count === 1;
+    if (result.count !== 1) {
+      return false;
+    }
+
+    await writeAuditEntry({
+      tx: transaction,
+      appId: attempt.notification.event.appId,
+      eventId: attempt.notification.event.id,
+      notificationId: attempt.notificationId,
+      action: "DELIVERY_ATTEMPT_FAILED",
+      status: "FAILED",
+      metadata: {
+        channelType: attempt.notification.channelType,
+        attemptNumber: attempt.attemptNumber,
+        provider: attempt.provider,
+        errorReason: sanitizeAuditErrorReason(errorReason)
+      }
+    });
+
+    return true;
   };
 
   if (tx) {

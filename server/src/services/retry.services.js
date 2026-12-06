@@ -1,5 +1,6 @@
 
 import prisma from "../DB/index.js";
+import { writeAuditEntry } from "./auditLedger.services.js";
 
 const MAX_ATTEMPTS = 3;
 
@@ -64,15 +65,40 @@ const scheduleRetryAttempt = async ({
     currentAttempt
 }) => {
 
-    const nextAttemptNumber =
-        getNextAttemptNumber(currentAttempt.attemptNumber);
+    const attempt = await tx.deliveryAttempt.findUnique({
+        where: {
+            id: currentAttempt.id
+        },
+        select: {
+            id: true,
+            attemptNumber: true,
+            notificationId: true,
+            notification: {
+                select: {
+                    eventId: true,
+                    event: {
+                        select: {
+                            id: true,
+                            appId: true
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    if (!attempt?.notification?.event) {
+        return null;
+    }
+
+    const nextAttemptNumber = getNextAttemptNumber(attempt.attemptNumber);
 
     const retryDelay =
-        getRetryDelay(currentAttempt.attemptNumber);
+        getRetryDelay(attempt.attemptNumber);
 
     if (retryDelay === undefined) {
         throw new Error(
-            `No retry delay configured for attempt ${currentAttempt.attemptNumber}`
+            `No retry delay configured for attempt ${attempt.attemptNumber}`
         );
     }
 
@@ -80,17 +106,22 @@ const scheduleRetryAttempt = async ({
         Date.now() + retryDelay
     );
 
-    const attempt = await tx.deliveryAttempt.update({
+    const scheduled = await tx.deliveryAttempt.updateMany({
         where: {
-            id: currentAttempt.id
+            id: attempt.id,
+            status: "FAILED",
+            attemptNumber: attempt.attemptNumber,
+            nextRetryAt: null,
+            retryClaimedAt: null
         },
         data: {
             nextRetryAt
-        },
-        select: {
-            notificationId: true
         }
     });
+
+    if (scheduled.count !== 1) {
+        return null;
+    }
 
     await tx.notification.update({
         where: {
@@ -98,6 +129,20 @@ const scheduleRetryAttempt = async ({
         },
         data: {
             status: "QUEUED"
+        }
+    });
+
+    await writeAuditEntry({
+        tx,
+        appId: attempt.notification.event.appId,
+        eventId: attempt.notification.event.id,
+        notificationId: attempt.notificationId,
+        action: "RETRY_SCHEDULED",
+        status: "QUEUED",
+        metadata: {
+            // This is the next attempt number that the scheduler will publish.
+            attemptNumber: nextAttemptNumber,
+            retryAt: nextRetryAt.toISOString()
         }
     });
 
@@ -118,6 +163,10 @@ const createRetryAttempt = async ({
             currentAttempt
         });
     });
+
+    if (!retry) {
+        return null;
+    }
 
     console.log(
         `Retry #${retry.nextAttemptNumber} scheduled for:`,

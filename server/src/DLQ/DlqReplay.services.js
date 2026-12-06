@@ -1,5 +1,6 @@
 import prisma from "../DB/index.js";
 import dotenv from "dotenv";
+import { writeAuditEntry } from "../services/auditLedger.services.js";
 
 dotenv.config();
 
@@ -83,19 +84,17 @@ const replayDeadLetter = async ({ deadLetterId, appId }) => {
             }
         });
 
-        await tx.auditLedger.create({
-            data: {
-                appId: deadLetter.appId,
-                eventId: deadLetter.eventId,
-                notificationId: notification.id,
-                action: "DLQ_REPLAY",
-                status: "QUEUED",
-                metadata: {
-                    deadLetterId: deadLetter.id,
-                    previousAttemptCount: deadLetter.attemptCount,
-                    replayAttemptNumber: nextAttemptNumber,
-                    channelType: deadLetter.channelType
-                }
+        await writeAuditEntry({
+            tx,
+            appId: deadLetter.appId,
+            eventId: deadLetter.eventId,
+            notificationId: notification.id,
+            action: "DLQ_REPLAY",
+            status: "QUEUED",
+            metadata: {
+                deadLetterId: deadLetter.id,
+                channelType: deadLetter.channelType,
+                attemptNumber: nextAttemptNumber
             }
         });
 

@@ -139,12 +139,13 @@ console.log("KAFKA OFFSET:", message.offset);
 
       if (retryAllowed) {
 
-        await createRetryAttempt({
+        const retry = await createRetryAttempt({
           currentAttempt: deliveryAttempt
         });
 
-        console.log(
-          `Retry scheduled for notification ${notificationId}`
+        console.log(retry
+          ? `Retry scheduled for notification ${notificationId}`
+          : `Retry was not scheduled for notification ${notificationId}`
         );
 
       } else {

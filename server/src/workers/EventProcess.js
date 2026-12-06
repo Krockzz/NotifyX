@@ -2,6 +2,7 @@ import prisma from "../DB/index.js";
 import { extractPath } from "../utils/extractPath.js";
 import { renderTemplate } from "../utils/renderTemplate.js";
 import { Prisma } from "@prisma/client";
+import { writeAuditEntry } from "../services/auditLedger.services.js";
 
 
 const processEvent = async ({ topic, partition, message }) => {
@@ -140,7 +141,7 @@ const processEvent = async ({ topic, partition, message }) => {
             status: "FAILED",
 
             metadata: {
-                channel: channel.channelType,
+                channelType: channel.channelType,
                 recipientPath: channel.recipientPath,
                 reason: "RECIPIENT_NOT_FOUND"
             }
@@ -240,6 +241,18 @@ try {
                 subject: renderedSubject,
                 bodyContent: renderedBody,
                 status: "PENDING"
+            }
+        });
+
+        await writeAuditEntry({
+            tx,
+            appId: event.appId,
+            eventId: event.id,
+            notificationId: notification.id,
+            action: "NOTIFICATION_CREATED",
+            status: "SUCCESS",
+            metadata: {
+                channelType: channel.channelType
             }
         });
 
