@@ -327,8 +327,71 @@ const replayDeadLetterController = async (req, res) => {
     }
 };
 
+const replayDashboardDeadLetterController = async (req, res) => {
+    try {
+        const { appId, deadLetterId } = req.params;
+
+        if (!appId || !deadLetterId) {
+            return res.status(400).json({
+                success: false,
+                message: "Application ID and dead letter ID are required"
+            });
+        }
+
+        const application = await prisma.application.findFirst({
+            where: {
+                id: appId,
+                userId: req.user.id
+            },
+            select: {
+                id: true
+            }
+        });
+
+        if (!application) {
+            return res.status(404).json({
+                success: false,
+                message: "Application not found"
+            });
+        }
+
+        const result = await replayDeadLetter({
+            deadLetterId,
+            appId: application.id
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Dead letter replay initiated successfully",
+            data: result
+        });
+    } catch (error) {
+        console.error("Dashboard DLQ Replay Error:", error);
+
+        if (error.message === "Dead letter not found or already processed") {
+            return res.status(409).json({
+                success: false,
+                message: "This dead letter is no longer pending and cannot be replayed."
+            });
+        }
+
+        if (error.message === "Cannot replay: no previous delivery attempt found") {
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to replay dead letter"
+        });
+    }
+};
+
 export { 
     replayDeadLetterController,
+    replayDashboardDeadLetterController,
     getDeadLetters,
     getDeadLettersController,
     getDashboardDeadLettersController,

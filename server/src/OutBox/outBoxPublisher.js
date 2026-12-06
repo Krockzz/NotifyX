@@ -55,7 +55,9 @@ const recoverStaleOutboxEvents = async () => {
 
 
 const claimOutBoxEvent = async () => {
+
   return prisma.$transaction(async (tx) => {
+
     const events = await tx.$queryRaw`
       SELECT current_event.*
       FROM "OutboxEvent" AS current_event
@@ -113,6 +115,7 @@ const claimOutBoxEvent = async () => {
 
 
 const startLeaseHeartbeat = (outBox) => {
+
   const state = {
     stopped: false,
     lost: false,
@@ -222,7 +225,9 @@ const processOutBox = async () => {
     console.log(
       `Outbox event ${outBox.id} published successfully`
     );
-  } catch (err) {
+  } 
+  
+  catch (err) {
     await heartbeat.stop();
 
     console.error(

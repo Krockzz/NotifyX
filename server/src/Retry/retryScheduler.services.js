@@ -9,8 +9,6 @@ await connectProducer();
 
 let isProcessing = false;
 
-
-
 const processRetry = async () => {
 
     const now = new Date();

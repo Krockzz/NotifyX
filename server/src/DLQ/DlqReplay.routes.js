@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
     replayDeadLetterController,
+    replayDashboardDeadLetterController,
     getDeadLetters,
     getDeadLettersController,
     getDashboardDeadLettersController,
@@ -12,6 +13,7 @@ import { verifyJwt } from "../middlewares/auth.middlewares.js";
 const router = Router();
 
 router.post( "/:deadLetterId/replay",  verifyApiKey, replayDeadLetterController);
+router.post("/application/:appId/:deadLetterId/replay", verifyJwt, replayDashboardDeadLetterController);
 
 router.get("/",verifyApiKey,getDeadLettersController);
 router.get("/application/:appId", verifyJwt, getDashboardDeadLettersController);
