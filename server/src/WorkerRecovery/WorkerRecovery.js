@@ -2,6 +2,7 @@ import prisma from "../DB/index.js";
 import { randomUUID } from "node:crypto";
 import {WORKER_CLAIM_TIMEOUT} from "../services/workerLease.services.js";
 import {shouldRetry, scheduleRetryAttempt} from "../services/retry.services.js";
+import {markAttemptFailed} from "../services/deliveryAttempt.services.js";
 import {moveNotificationToDLQ} from "../services/deadLetter.services.js";
 
 
@@ -132,21 +133,14 @@ const recoverStaleProcessingAttempt = async ({ attempt }) => {
 
     const recoveryResult = await prisma.$transaction(async (tx) => {
 
-        const failed = await tx.deliveryAttempt.updateMany({
-            where: {
-                id: recoveryClaim.attemptId,
-                status: "PROCESSING",
-                workerClaimToken: recoveryClaim.claimToken
-            },
-            data: {
-                status: "FAILED",
-                errorReason: recoveryError.message,
-                workerClaimedAt: null,
-                workerClaimToken: null
-            }
+        const failed = await markAttemptFailed({
+            tx,
+            attemptId: recoveryClaim.attemptId,
+            claimToken: recoveryClaim.claimToken,
+            errorReason: recoveryError.message
         });
 
-        if (failed.count !== 1) {
+        if (!failed) {
             return {
                 recovered: false,
                 reason: "OWNERSHIP_LOST"

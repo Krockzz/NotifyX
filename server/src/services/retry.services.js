@@ -80,12 +80,24 @@ const scheduleRetryAttempt = async ({
         Date.now() + retryDelay
     );
 
-    await tx.deliveryAttempt.update({
+    const attempt = await tx.deliveryAttempt.update({
         where: {
             id: currentAttempt.id
         },
         data: {
             nextRetryAt
+        },
+        select: {
+            notificationId: true
+        }
+    });
+
+    await tx.notification.update({
+        where: {
+            id: attempt.notificationId
+        },
+        data: {
+            status: "QUEUED"
         }
     });
 

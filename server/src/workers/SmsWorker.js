@@ -1,6 +1,10 @@
 import prisma from "../DB/index.js";
-import { Prisma } from "@prisma/client";
-
+import {
+    claimDeliveryAttempt,
+    markAttemptFailed,
+    markAttemptSuccess
+} from "../services/deliveryAttempt.services.js";
+import { startWorkerHeartbeat } from "../services/workerLease.services.js";
 
 import {
     shouldRetry,
@@ -20,6 +24,8 @@ const processSmsNotification = async ({
 
     let notification;
     let deliveryAttempt;
+    let claimToken;
+    let heartbeat;
 
     try {
 
@@ -89,72 +95,23 @@ const processSmsNotification = async ({
         );
 
 
-        // 3. Basic idempotency check
+        const claim = await claimDeliveryAttempt({
+            notificationId,
+            attemptNumber,
+            provider: "dummy-sms"
+        });
 
-        const existingAttempt =
-            await prisma.deliveryAttempt.findUnique({
-                where: {
-                    notificationId_attemptNumber: {
-                        notificationId,
-                        attemptNumber
-                    }
-                }
-            });
-
-
-        if (existingAttempt) {
-
-            console.log(
-                `Attempt ${attemptNumber} already exists for notification ${notification.id}.`
-            );
-
-            console.log(
-                "Existing attempt status:",
-                existingAttempt.status
-            );
-
-            console.log(
-                "Skipping duplicate Kafka message."
-            );
-
+        if (!claim) {
+            console.log(`Attempt ${attemptNumber} is already claimed or completed.`);
             return;
         }
 
-
-        // 4. Create delivery attempt
-
-        try {
-
-            deliveryAttempt =
-                await prisma.deliveryAttempt.create({
-                    data: {
-                        notificationId: notification.id,
-                        attemptNumber,
-                        provider: "dummy-sms",
-                        status: "PENDING"
-                    }
-                });
-
-        } catch (error) {
-
-            if (
-                error instanceof Prisma.PrismaClientKnownRequestError &&
-                error.code === "P2002"
-            ) {
-
-                console.log(
-                    `Attempt ${attemptNumber} for notification ${notification.id} was already created by another worker.`
-                );
-
-                console.log(
-                    "Skipping duplicate Kafka message."
-                );
-
-                return;
-            }
-
-            throw error;
-        }
+        deliveryAttempt = claim.attempt;
+        claimToken = claim.claimToken;
+        heartbeat = startWorkerHeartbeat({
+            attemptId: deliveryAttempt.id,
+            claimToken
+        });
 
 
         console.log(
@@ -170,15 +127,6 @@ const processSmsNotification = async ({
 
  
 
-        await prisma.notification.update({
-            where: {
-                id: notification.id
-            },
-            data: {
-                status: "PROCESSING"
-            }
-        });
-
         console.log(
             "Notification status: PROCESSING"
         );
@@ -189,6 +137,13 @@ const processSmsNotification = async ({
         const deliveryInfo =
             await deliverNotification(notification);
 
+        if (heartbeat.isLost()) {
+            console.error(
+                "SMS provider returned after worker ownership was lost; recovery will reconcile the attempt."
+            );
+            return;
+        }
+
         console.log(
             "SMS sent successfully"
         );
@@ -196,16 +151,17 @@ const processSmsNotification = async ({
 
      
 
-        await prisma.deliveryAttempt.update({
-            where: {
-                id: deliveryAttempt.id
-            },
-            data: {
-                status: "SUCCESS",
-                providerMessageId:
-                    deliveryInfo.messageId
-            }
+        const completed = await markAttemptSuccess({
+            attemptId: deliveryAttempt.id,
+            notificationId: notification.id,
+            claimToken,
+            providerMessageId: deliveryInfo.messageId
         });
+
+        if (!completed) {
+            console.error("Could not finalize SMS delivery; worker no longer owns the attempt.");
+            return;
+        }
 
         console.log(
             "Delivery attempt status: SUCCESS"
@@ -213,15 +169,6 @@ const processSmsNotification = async ({
 
 
 
-
-        await prisma.notification.update({
-            where: {
-                id: notification.id
-            },
-            data: {
-                status: "SENT"
-            }
-        });
 
         console.log(
             "Notification status: SENT"
@@ -241,18 +188,28 @@ const processSmsNotification = async ({
             throw error;
         }
 
+        if (heartbeat?.isLost()) {
+            console.error(
+                "Worker ownership was lost during SMS delivery; recovery will reconcile the attempt."
+            );
+            return;
+        }
+
 
         // 9. Mark delivery attempt as FAILED
 
-        await prisma.deliveryAttempt.update({
-            where: {
-                id: deliveryAttempt.id
-            },
-            data: {
-                status: "FAILED",
-                errorReason: error.message
-            }
+        const failed = await markAttemptFailed({
+            attemptId: deliveryAttempt.id,
+            claimToken,
+            errorReason: error.message
         });
+
+        if (!failed) {
+            console.error(
+                "Could not mark the SMS attempt failed; worker no longer owns it."
+            );
+            return;
+        }
 
         console.log(
             "Delivery attempt status: FAILED"
@@ -269,34 +226,32 @@ const processSmsNotification = async ({
 
 
         if (retryAllowed) {
-
             await createRetryAttempt({
                 currentAttempt: deliveryAttempt
             });
+        } else {
 
-       } else {
+            const permanentError = isPermanentError(error);
+            const reason = permanentError
+                ? "PERMANENT_ERROR"
+                : "MAX_RETRIES_EXCEEDED";
 
-    const permanentError = isPermanentError(error);
+            await moveNotificationToDLQ({
+                notification,
+                attemptCount: deliveryAttempt.attemptNumber,
+                reason,
+                lastError: error.message
+            });
 
-    const reason = permanentError
-        ? "PERMANENT_ERROR"
-        : "MAX_RETRIES_EXCEEDED";
-
-    await moveNotificationToDLQ({
-        notification,
-        attemptCount: deliveryAttempt.attemptNumber,
-        reason,
-        lastError: error.message
-    });
-
-    if (permanentError) {
-        console.log("Permanent error detected.");
-    } else {
-        console.log("Maximum attempts reached.");
-    }
-
-    console.log("Notification moved to DLQ.");
-}
+            console.log(
+                permanentError
+                    ? "Permanent error detected."
+                    : "Maximum attempts reached."
+            );
+            console.log("Notification moved to DLQ.");
+        }
+    } finally {
+        heartbeat?.stop();
     }
 };
 

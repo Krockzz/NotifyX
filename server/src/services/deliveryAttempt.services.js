@@ -111,25 +111,34 @@ const markAttemptSuccess = async ({
 };
 
 const markAttemptFailed = async ({
+  tx,
   attemptId,
   claimToken,
   errorReason
 }) => {
-  const result = await prisma.deliveryAttempt.updateMany({
-    where: {
-      id: attemptId,
-      status: "PROCESSING",
-      workerClaimToken: claimToken
-    },
-    data: {
-      status: "FAILED",
-      errorReason,
-      workerClaimedAt: null,
-      workerClaimToken: null
-    }
-  });
+  const markFailed = async (transaction) => {
+    const result = await transaction.deliveryAttempt.updateMany({
+      where: {
+        id: attemptId,
+        status: "PROCESSING",
+        workerClaimToken: claimToken
+      },
+      data: {
+        status: "FAILED",
+        errorReason,
+        workerClaimedAt: null,
+        workerClaimToken: null
+      }
+    });
 
-  return result.count === 1;
+    return result.count === 1;
+  };
+
+  if (tx) {
+    return markFailed(tx);
+  }
+
+  return prisma.$transaction(markFailed);
 };
 
 export {
