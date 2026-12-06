@@ -5,14 +5,18 @@ import {
   Bell,
   CheckCircle2,
   Clock3,
+  LoaderCircle,
   Mail,
   MessageSquare,
+  Play,
   Radio,
   RefreshCw,
   Webhook,
   XCircle,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { API_URI } from "../../routes/application/shared.js";
 
 const deadLetterStatusStyles = {
   PENDING: "border-amber-300/20 bg-amber-300/[0.07] text-amber-200",
@@ -362,6 +366,73 @@ function DeadLetterErrorState({ appId, error, notFound, isRetrying, onRetry }) {
 }
 
 export default function DeadLetterDetailsPanel({ appId, application, deadLetter, error, notFound, isRetrying, onRetry }) {
+  const [isReplayDialogOpen, setIsReplayDialogOpen] = useState(false);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const [replayError, setReplayError] = useState("");
+  const [replayNotice, setReplayNotice] = useState("");
+  const dialogRef = useRef(null);
+  const replayLockRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isReplayDialogOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isReplayDialogOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isReplayDialogOpen]);
+
+  function closeReplayDialog() {
+    if (replayLockRef.current) return;
+    setIsReplayDialogOpen(false);
+    setReplayError("");
+  }
+
+  async function confirmReplay() {
+    if (!appId || !deadLetter?.id || deadLetter.status !== "PENDING" || replayLockRef.current) return;
+
+    replayLockRef.current = true;
+    setIsReplaying(true);
+    setReplayError("");
+
+    try {
+      if (!API_URI) {
+        throw new Error("The application service is not configured.");
+      }
+
+      const replayUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/DLQ/application/${encodeURIComponent(appId)}/${encodeURIComponent(deadLetter.id)}/replay`;
+      const response = await fetch(replayUrl, {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+      const payload = await response.json().catch(() => null);
+
+      if (!response.ok || payload?.success === false) {
+        const requestError = new Error(payload?.message || `Replay failed (HTTP ${response.status}).`);
+        requestError.status = response.status;
+        throw requestError;
+      }
+
+      setIsReplayDialogOpen(false);
+      setReplayNotice("Replay queued successfully. The latest DLQ and notification status is being loaded.");
+      onRetry();
+    } catch (requestError) {
+      if (requestError.status === 409) {
+        setIsReplayDialogOpen(false);
+        setReplayNotice("This dead letter was updated elsewhere. Its latest status is being loaded.");
+        onRetry();
+      } else {
+        setReplayError(requestError instanceof Error ? requestError.message : "Could not replay this notification. Try again.");
+      }
+    } finally {
+      replayLockRef.current = false;
+      setIsReplaying(false);
+    }
+  }
+
   if (!deadLetter) {
     return (
       <DeadLetterErrorState
@@ -377,6 +448,7 @@ export default function DeadLetterDetailsPanel({ appId, application, deadLetter,
   const notification = deadLetter.notification;
   const event = notification?.event;
   const deadLettersUrl = `/dashboard/${encodeURIComponent(appId)}/dlq`;
+  const canReplay = deadLetter.status === "PENDING";
 
   return (
     <section className="min-w-0 space-y-5" aria-labelledby="dead-letter-page-title">
@@ -391,12 +463,92 @@ export default function DeadLetterDetailsPanel({ appId, application, deadLetter,
           <h1 id="dead-letter-page-title" className="mt-1 text-2xl font-semibold tracking-tight text-slate-100 sm:text-[28px]">Dead Letter Details</h1>
           <p className="mt-1 text-sm text-slate-400">{application?.appName || "Application"}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setReplayError("");
+            setIsReplayDialogOpen(true);
+          }}
+          disabled={!canReplay || isReplaying}
+          className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg bg-violet-600 px-4 text-sm font-medium text-white transition-colors hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:self-end"
+          aria-describedby="replay-eligibility"
+        >
+          <Play size={15} aria-hidden="true" />
+          Replay notification
+        </button>
       </header>
+
+      <p id="replay-eligibility" className="sr-only">
+        {canReplay ? "This pending dead letter can be replayed." : `Replay is unavailable because this dead letter is ${deadLetter.status?.toLowerCase() || "not pending"}.`}
+      </p>
+
+      {replayNotice && (
+        <div role="status" aria-live="polite" className="rounded-lg border border-emerald-300/20 bg-emerald-300/[0.06] px-4 py-3 text-sm text-emerald-200">
+          {replayNotice}
+        </div>
+      )}
 
       <DeadLetterOverview deadLetter={deadLetter} />
       <RelatedNotification appId={appId} notification={notification} />
       <RelatedEvent appId={appId} event={event} eventId={deadLetter.eventId} />
       <DeliveryAttempts attempts={notification?.deliveryAttempts} />
+
+      <dialog
+        ref={dialogRef}
+        onClose={() => setIsReplayDialogOpen(false)}
+        onCancel={(event) => {
+          if (isReplaying) event.preventDefault();
+        }}
+        aria-labelledby="replay-dialog-title"
+        aria-describedby="replay-dialog-description"
+        className="m-auto max-h-[min(90vh,620px)] w-[min(calc(100vw-2rem),520px)] rounded-2xl border border-border bg-surface-1 p-0 text-slate-100 shadow-2xl shadow-black/60 backdrop:bg-slate-950/75 backdrop:backdrop-blur-sm"
+      >
+        <div className="p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-violet-300/20 bg-violet-300/[0.08] text-violet-200" aria-hidden="true">
+              <RefreshCw size={18} />
+            </span>
+            <div className="min-w-0">
+              <h2 id="replay-dialog-title" className="text-base font-semibold">Replay this notification?</h2>
+              <p id="replay-dialog-description" className="mt-1 text-sm leading-6 text-slate-400">
+                NotifyX will create another delivery attempt. A new delivery may reach the original recipient.
+              </p>
+            </div>
+          </div>
+
+          <dl className="mt-5 grid gap-4 rounded-xl border border-border bg-surface-2/50 p-4 sm:grid-cols-2">
+            <DetailField label="Notification ID" value={notification?.id || deadLetter.notificationId} technical />
+            <DetailField label="Channel" value={notification?.channelType || deadLetter.channelType} />
+            <DetailField label="Current DLQ status" value={deadLetter.status} />
+          </dl>
+
+          {replayError && (
+            <p role="alert" className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/[0.06] px-3 py-2.5 text-sm text-rose-200">
+              {replayError}
+            </p>
+          )}
+
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeReplayDialog}
+              disabled={isReplaying}
+              className="min-h-10 rounded-lg border border-border px-4 text-sm font-medium text-slate-300 transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 disabled:opacity-50 motion-reduce:transition-none"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmReplay}
+              disabled={isReplaying || !canReplay}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-medium text-white transition-colors hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none"
+            >
+              {isReplaying && <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              {isReplaying ? "Replaying…" : "Confirm Replay"}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </section>
   );
 }
