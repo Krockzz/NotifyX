@@ -5,6 +5,7 @@ import prisma from "../DB/index.js";
 import { Prisma } from "@prisma/client";
 import { sendEvent } from "../kafka/producer.js";
 import { getEntityId } from "../utils/ExtractEntity.js";
+import { writeAuditEntry } from "../services/auditLedger.services.js";
 
 
 
@@ -95,22 +96,37 @@ const injestEvent = asyncHandler(async (req, res) => {
     console.log("This one is the routing key", routingKey)
 
 
-    const event = await prisma.event.create({
-        data: {
+    const event = await prisma.$transaction(async (tx) => {
+        const persistedEvent = await tx.event.create({
+            data: {
+                appId: application.id,
+                eventTypeId: eventType.id,
+                routingKey,
+                payload,
+            },
+            select: {
+                id: true,
+                appId: true,
+                eventTypeId: true,
+                apiKeyId: true,
+                routingKey: true,
+                payload: true,
+                created_at: true,
+            },
+        });
+
+        await writeAuditEntry({
+            tx,
             appId: application.id,
-            eventTypeId: eventType.id,
-            routingKey,
-            payload,
-        },
-        select: {
-            id: true,
-            appId: true,
-            eventTypeId: true,
-            apiKeyId: true,
-            routingKey: true,
-            payload: true,
-            created_at: true,
-        },
+            eventId: persistedEvent.id,
+            action: "EVENT_RECEIVED",
+            status: "SUCCESS",
+            metadata: {
+                eventCode: eventType.eventCode
+            }
+        });
+
+        return persistedEvent;
     });
 
     
