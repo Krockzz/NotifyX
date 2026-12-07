@@ -10,6 +10,7 @@ import {
   Clock3,
   Copy,
   Inbox,
+  ListChecks,
   Mail,
   MessageSquare,
   Radio,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { getEventEntityId } from "../../utils/getEventEntityId.js";
+import EventLifecycleTimeline from "./EventLifecycleTimeline.jsx";
 
 const notificationStatusStyles = {
   SENT: "border-[#34D399]/25 bg-[#34D399]/[0.08] text-[#34D399]",
@@ -136,6 +138,41 @@ function EventFlow({ notificationCount }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+function NotificationOutcomeSummary({ notifications }) {
+  const counts = notifications.reduce((statusCounts, notification) => {
+    const status = String(notification.status || "UNKNOWN").toUpperCase();
+    statusCounts[status] = (statusCounts[status] || 0) + 1;
+    return statusCounts;
+  }, {});
+
+  const summaryItems = [
+    { label: "Total", value: notifications.length, tone: "text-slate-100" },
+    { label: "Sent", value: counts.SENT || 0, tone: "text-emerald-200" },
+    { label: "Failed", value: counts.FAILED || 0, tone: "text-rose-200" },
+    { label: "Queued", value: counts.QUEUED || 0, tone: "text-violet-200" },
+    { label: "Pending", value: counts.PENDING || 0, tone: "text-amber-200" },
+    { label: "Processing", value: counts.PROCESSING || 0, tone: "text-sky-200" },
+    { label: "Cancelled", value: counts.CANCELLED || 0, tone: "text-slate-400" },
+  ];
+
+  return (
+    <section className="rounded-xl border border-border bg-surface-1 p-4 sm:p-5" aria-labelledby="notification-outcomes-title">
+      <header className="mb-3">
+        <h2 id="notification-outcomes-title" className="text-sm font-semibold text-slate-100">Current notification outcomes</h2>
+        <p className="mt-1 text-xs text-slate-500">Counts reflect each notification’s current status, not individual failed attempts.</p>
+      </header>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        {summaryItems.map((item) => (
+          <div key={item.label} className="rounded-lg border border-border/80 bg-bg-base/35 px-3 py-2.5">
+            <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-500">{item.label}</dt>
+            <dd className={`mt-1 text-lg font-semibold tabular-nums ${item.tone}`}>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -330,7 +367,7 @@ function EventLoadError({ appId, message, isRetrying, onRetry }) {
   );
 }
 
-export default function EventDetailsPanel({ appId, application, event, error, notFound, isRetrying, onRetry }) {
+export default function EventDetailsPanel({ appId, application, event, auditLogs = [], auditPagination, auditError, error, notFound, isRetrying, onRetry }) {
   if (notFound) return <EventNotAvailable appId={appId} />;
   if (error || !event) {
     return <EventLoadError appId={appId} message={error} isRetrying={isRetrying} onRetry={onRetry} />;
@@ -341,6 +378,8 @@ export default function EventDetailsPanel({ appId, application, event, error, no
   const entityId = getEventEntityId(event.routingKey, application?.id);
   const notifications = Array.isArray(event.notifications) ? event.notifications : [];
   const eventReceivedAt = formatDateTime(event.created_at);
+  const auditExplorerQuery = new URLSearchParams({ eventId: event.id }).toString();
+  const auditExplorerUrl = `/dashboard/${encodeURIComponent(appId)}/activity?${auditExplorerQuery}`;
   const notificationGridColumns = notifications.length === 1
     ? "grid-cols-1"
     : notifications.length === 2
@@ -355,9 +394,14 @@ export default function EventDetailsPanel({ appId, application, event, error, no
           <ChevronRight size={13} aria-hidden="true" />
           <span aria-current="page" className="text-slate-300">Event Details</span>
         </nav>
-        <Link to={eventsUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
-          <ArrowLeft size={14} aria-hidden="true" />Back to Events
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={auditExplorerUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+            <ListChecks size={14} aria-hidden="true" />Audit Explorer
+          </Link>
+          <Link to={eventsUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+            <ArrowLeft size={14} aria-hidden="true" />Back to Events
+          </Link>
+        </div>
       </div>
 
       <header className="rounded-xl border border-border bg-surface-1 p-5 shadow-sm shadow-black/10 sm:p-6">
@@ -385,6 +429,19 @@ export default function EventDetailsPanel({ appId, application, event, error, no
       </header>
 
       <EventFlow notificationCount={notifications.length} />
+
+      <NotificationOutcomeSummary notifications={notifications} />
+
+      <EventLifecycleTimeline
+        key={event.id}
+        appId={appId}
+        eventId={event.id}
+        auditLogs={auditLogs}
+        pagination={auditPagination || { loadedPages: 0, totalPages: 0, totalAuditLogs: 0, limit: 100 }}
+        error={auditError}
+        isLoading={isRetrying}
+        onRetry={onRetry}
+      />
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
         <section className="min-w-0 rounded-xl border border-border bg-surface-1 p-4 shadow-sm shadow-black/10 sm:p-5" aria-labelledby="event-information-title">

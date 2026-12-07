@@ -1,34 +1,72 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Box, ChevronDown, LayoutDashboard, ListChecks, LogOut, Settings } from "lucide-react";
-import { Form, Link, useNavigation } from "react-router";
+import {
+  ChevronDown,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings2,
+  Sun,
+} from "lucide-react";
+import { Form, Link, useLocation, useNavigate, useNavigation } from "react-router";
 import NotifyXMark from "../NotifyXMark.jsx";
 import { getEmailInitial } from "../../utils/getEmailInitial.js";
+import useThemePreference from "../../hooks/useThemePreference.js";
 
-const primaryLinks = [
-  { label: "Overview", to: "/dashboard", icon: LayoutDashboard, active: true },
-  { label: "Applications", to: "/dashboard#applications", icon: Box, active: false },
-  { label: "Logs", icon: ListChecks, active: false },
-  { label: "Settings", icon: Settings, active: false },
-];
+const sectionLabels = {
+  overview: "Overview",
+  keys: "API Keys",
+  entities: "Entity Groups",
+  events: "Event Timeline",
+  notifications: "Notifications",
+  dlq: "Dead Letter Queue",
+  "event-types": "Event Types",
+  templates: "Templates",
+  channels: "Channels",
+  activity: "Audit Explorer",
+  settings: "Settings",
+};
 
-export default function DashboardNavbar({ user }) {
+export default function DashboardNavbar({
+  user,
+  applications = [],
+  application,
+  appId,
+  isSidebarCollapsed = false,
+  onToggleSidebar,
+  onToggleMobileNavigation,
+  hasApplicationNavigation = false,
+}) {
   const accountRef = useRef(null);
   const avatarRef = useRef(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const { theme, toggleTheme } = useThemePreference();
   const navigation = useNavigation();
+  const location = useLocation();
+  const navigate = useNavigate();
   const isLoggingOut = navigation.state !== "idle" && navigation.formAction === "/logout";
   const email = typeof user?.email === "string" ? user.email : "";
   const name = typeof user?.name === "string" && user.name.trim() ? user.name.trim() : "NotifyX user";
   const initial = getEmailInitial(email);
+  const routeApplicationId = location.pathname.split("/").filter(Boolean)[1];
+  const selectedAppId = appId || routeApplicationId || "";
+  const sectionPath = location.pathname.split("/").filter(Boolean)[2] || "overview";
+  const sectionLabel = sectionLabels[sectionPath] || "Application";
+  const isApplicationRoute = location.pathname.startsWith("/dashboard/") && Boolean(routeApplicationId);
+  const selectedApplication = application || applications.find((item) => String(item.id) === selectedAppId);
+  const breadcrumb = isApplicationRoute
+    ? `${selectedApplication?.appName || selectedApplication?.name || "Application"} / ${sectionLabel}${location.pathname.split("/").filter(Boolean).length > 3 ? " / Details" : ""}`
+    : "Applications";
 
   useEffect(() => {
     function handlePointerDown(event) {
-      if (!accountRef.current?.contains(event.target)) setIsOpen(false);
+      if (!accountRef.current?.contains(event.target)) setIsAccountMenuOpen(false);
     }
 
     function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
+      if (event.key === "Escape" && isAccountMenuOpen) {
+        setIsAccountMenuOpen(false);
         avatarRef.current?.focus();
       }
     }
@@ -39,66 +77,95 @@ export default function DashboardNavbar({ user }) {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [isAccountMenuOpen]);
+
+  function handleApplicationChange(event) {
+    const nextAppId = event.currentTarget.value;
+    if (!nextAppId || nextAppId === selectedAppId) return;
+
+    navigate(`/dashboard/${encodeURIComponent(nextAppId)}`);
+  }
+
+  const settingsPath = selectedAppId
+    ? `/dashboard/${encodeURIComponent(selectedAppId)}/settings`
+    : "/dashboard";
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-bg-base/90 text-slate-200 shadow-sm shadow-black/10 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex shrink-0 items-center gap-3">
-          <Link to="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="NotifyX overview">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-3 sm:px-5 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {hasApplicationNavigation && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="hidden size-9 shrink-0 place-items-center rounded-lg border border-border text-slate-400 transition hover:bg-surface-2 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 lg:grid"
+              >
+                {isSidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleMobileNavigation}
+                aria-label="Open application navigation"
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-slate-400 transition hover:bg-surface-2 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 lg:hidden"
+              >
+                <Menu size={17} />
+              </button>
+            </>
+          )}
+
+          <Link to="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="NotifyX applications">
             <span className="grid size-8 place-items-center rounded-lg border border-violet-300/20 bg-violet-400/10 text-violet-200">
               <NotifyXMark size={19} />
             </span>
-            <span className="text-[15px] font-semibold tracking-tight text-slate-100">
+            <span className="hidden text-[15px] font-semibold tracking-tight text-slate-100 min-[380px]:inline">
               Notify<span className="text-violet-300">X</span>
             </span>
           </Link>
-          <label className="relative hidden sm:block">
-            <span className="sr-only">Environment</span>
-            <select defaultValue="production" aria-label="Environment" className="h-9 appearance-none rounded-lg border border-border bg-surface-1 py-0 pl-3 pr-9 text-xs font-medium text-slate-300 outline-none transition hover:border-violet-300/35 focus-visible:border-violet-300 focus-visible:ring-2 focus-visible:ring-violet-300/20">
-              <option value="production">Production</option>
-              <option value="development">Development</option>
-            </select>
-            <ChevronDown size={13} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-          </label>
+
+          <div aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border sm:block" />
+          <p className="hidden max-w-[250px] truncate text-xs text-slate-500 sm:block" aria-label="Current location">
+            {breadcrumb}
+          </p>
         </div>
 
-        <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
-          {primaryLinks.map(({ label, to, icon: Icon, active }) =>
-            to ? (
-              <Link
-                key={label}
-                to={to}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition-colors ${
-                  active ? "bg-surface-2/85 text-white" : "text-slate-400 hover:bg-surface-2/75 hover:text-slate-100"
-                }`}
-              >
-                <Icon size={15} aria-hidden="true" />{label}
-              </Link>
-            ) : (
-              <span
-                key={label}
-                aria-disabled="true"
-                title={`${label} is coming soon`}
-                className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-slate-600"
-              >
-                <Icon size={15} aria-hidden="true" />{label}
-                <span className="sr-only">(coming soon)</span>
-              </span>
-            ),
-          )}
-        </nav>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <label className="relative max-w-[100px] min-[380px]:max-w-[150px] sm:max-w-[220px]">
+            <span className="sr-only">Select application</span>
+            <select
+              aria-label="Select application"
+              value={selectedAppId}
+              onChange={handleApplicationChange}
+              disabled={applications.length === 0}
+              className="h-9 w-full appearance-none rounded-lg border border-border bg-surface-1 py-0 pl-3 pr-8 text-xs font-medium text-slate-300 outline-none transition hover:border-violet-300/35 focus-visible:border-violet-300 focus-visible:ring-2 focus-visible:ring-violet-300/20 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {applications.length === 0 ? (
+                <option value="">No applications</option>
+              ) : (
+                <>
+                  {!selectedAppId && <option value="">All applications</option>}
+                  {applications.map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                      {item.appName || item.name || "Untitled application"}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+            <ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+          </label>
 
-        <div className="flex shrink-0 items-center gap-3">
           <button
             type="button"
-            aria-label="Notifications, coming soon"
-            title="Notifications"
-            disabled
-            className="relative grid size-9 place-items-center rounded-lg text-slate-500 opacity-75 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 disabled:cursor-not-allowed"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            aria-pressed={theme === "light"}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-slate-400 transition hover:bg-surface-2 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
           >
-            <Bell size={17} aria-hidden="true" />
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
           <div className="relative" ref={accountRef}>
@@ -107,8 +174,8 @@ export default function DashboardNavbar({ user }) {
               type="button"
               aria-label="Account menu"
               aria-haspopup="menu"
-              aria-expanded={isOpen}
-              onClick={() => setIsOpen((open) => !open)}
+              aria-expanded={isAccountMenuOpen}
+              onClick={() => setIsAccountMenuOpen((isOpen) => !isOpen)}
               className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1"
             >
               <span className="grid size-9 place-items-center rounded-full border border-violet-300/20 bg-violet-400/10 text-sm font-semibold text-violet-200 transition hover:border-violet-200/40">
@@ -117,7 +184,7 @@ export default function DashboardNavbar({ user }) {
               <ChevronDown size={14} className="hidden text-slate-500 sm:block" aria-hidden="true" />
             </button>
 
-            {isOpen && (
+            {isAccountMenuOpen && (
               <div role="menu" aria-label="Account options" className="absolute right-0 top-[calc(100%+12px)] z-50 w-72 rounded-xl border border-border bg-surface-2 p-2 shadow-2xl shadow-black/40">
                 <div className="flex min-w-0 items-center gap-3 px-2 py-2.5" role="none">
                   <span className="grid size-9 shrink-0 place-items-center rounded-full border border-violet-300/20 bg-violet-400/10 text-sm font-semibold text-violet-200" aria-hidden="true">{initial}</span>
@@ -126,11 +193,17 @@ export default function DashboardNavbar({ user }) {
                     <span className="truncate text-xs text-slate-500" title={email}>{email || "Email unavailable"}</span>
                   </span>
                 </div>
-                <div className="my-1.5 h-px bg-surface-2/85" role="separator" />
-                <span aria-disabled="true" title="Settings are coming soon" className="flex min-h-10 cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-slate-600" role="menuitem">
-                  <Settings size={16} aria-hidden="true" /> Settings <span className="ml-auto text-[10px]">Soon</span>
-                </span>
-                <div className="my-1.5 h-px bg-surface-2/85" role="separator" />
+                <div className="my-1.5 h-px bg-border" role="separator" />
+                <Link
+                  to={settingsPath}
+                  role="menuitem"
+                  onClick={() => setIsAccountMenuOpen(false)}
+                  className="flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-slate-400 transition-colors hover:bg-surface-1 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+                >
+                  <Settings2 size={16} aria-hidden="true" />
+                  <span>Settings</span>
+                </Link>
+                <div className="my-1.5 h-px bg-border" role="separator" />
                 <Form action="/logout" method="post" role="none">
                   <button
                     type="submit"
@@ -147,18 +220,6 @@ export default function DashboardNavbar({ user }) {
           </div>
         </div>
       </div>
-
-      <nav aria-label="Mobile navigation" className="flex gap-1 overflow-x-auto border-t border-border px-3 py-2 lg:hidden">
-        {primaryLinks.map(({ label, to, active }) =>
-          to ? (
-            <Link key={label} to={to} aria-current={active ? "page" : undefined} className={`shrink-0 rounded-lg px-3 py-2 text-xs ${active ? "bg-surface-2/90 text-white" : "text-slate-400 hover:text-white"}`}>
-              {label}
-            </Link>
-          ) : (
-            <span key={label} aria-disabled="true" title={`${label} is coming soon`} className="shrink-0 cursor-not-allowed rounded-lg px-3 py-2 text-xs text-slate-600">{label}</span>
-          ),
-        )}
-      </nav>
     </header>
   );
 }

@@ -8,6 +8,8 @@ function getEmptyResult(message = "") {
     notification: null,
     notificationError: message,
     notificationNotFound: false,
+    deadLetter: null,
+    deadLetterError: "",
   };
 }
 
@@ -48,10 +50,36 @@ export async function loader({ request, params }) {
       return data(getEmptyResult("The service returned an invalid notification response."));
     }
 
+    let deadLetter = null;
+    let deadLetterError = "";
+    const deadLetterId = notification.deadLetter?.id;
+
+    if (deadLetterId) {
+      const deadLetterUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/DLQ/application/${encodeURIComponent(appId)}/${encodeURIComponent(deadLetterId)}`;
+
+      try {
+        const deadLetterResult = await fetchJson(deadLetterUrl, request);
+        if ([401, 403].includes(deadLetterResult.response.status)) return redirect("/login");
+
+        if (!deadLetterResult.response.ok
+          || deadLetterResult.payload?.success === false
+          || deadLetterResult.payload?.data?.id !== deadLetterId) {
+          deadLetterError = deadLetterResult.payload?.message || "Could not load the related dead letter details.";
+        } else {
+          deadLetter = deadLetterResult.payload.data;
+        }
+      } catch (error) {
+        if (request.signal.aborted) throw error;
+        deadLetterError = "Unable to connect to the dead letter service. Try again.";
+      }
+    }
+
     return data({
       notification,
       notificationError: "",
       notificationNotFound: false,
+      deadLetter,
+      deadLetterError,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown network error";
@@ -65,7 +93,7 @@ export function HydrateFallback() {
 
 export default function NotificationDetailsRoute() {
   const { appId, application } = useOutletContext();
-  const { notification, notificationError, notificationNotFound } = useLoaderData();
+  const { notification, notificationError, notificationNotFound, deadLetter, deadLetterError } = useLoaderData();
   const revalidator = useRevalidator();
 
   return (
@@ -73,6 +101,8 @@ export default function NotificationDetailsRoute() {
       appId={appId}
       application={application}
       notification={notification}
+      deadLetter={deadLetter}
+      deadLetterError={deadLetterError}
       error={notificationError}
       notFound={notificationNotFound}
       isRetrying={revalidator.state !== "idle"}

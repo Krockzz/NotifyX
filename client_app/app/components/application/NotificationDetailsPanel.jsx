@@ -1,5 +1,7 @@
 import {
   ArrowLeft,
+  Activity,
+  Archive,
   Bell,
   CheckCircle2,
   CircleAlert,
@@ -202,7 +204,7 @@ function DeliveryAttempts({ attempts }) {
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="delivery-attempts-title" className="text-base font-semibold text-slate-100">Delivery attempts</h2>
-          <p className="mt-1 text-xs text-slate-500">Provider results recorded for this notification.</p>
+          <p className="mt-1 text-xs text-slate-500">Each attempt is shown separately; a failed attempt does not mean the notification ultimately failed.</p>
         </div>
         <span className="rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] tabular-nums text-slate-400">
           {attempts.length} {attempts.length === 1 ? "attempt" : "attempts"}
@@ -228,6 +230,87 @@ function DeliveryAttempts({ attempts }) {
           <p className="mt-1.5 text-xs leading-5 text-slate-500">Delivery attempt history will appear here when available.</p>
         </div>
       )}
+    </section>
+  );
+}
+
+const deadLetterStatusStyles = {
+  PENDING: "border-amber-300/20 bg-amber-300/[0.07] text-amber-200",
+  REPLAYED: "border-violet-300/20 bg-violet-300/[0.07] text-violet-200",
+  RESOLVED: "border-border bg-surface-2/60 text-slate-300",
+};
+
+function getSafeLastError(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+
+  return value
+    .split(/[\r\n]/, 1)[0]
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/(['"]?\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|token|password|secret)\b['"]?\s*[:=]\s*['"]?)[^'"`,;\s}]+/gi, "$1[redacted]")
+    .replace(/https?:\/\/\S+/gi, "[redacted URL]")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[redacted number]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+function DeadLetterContext({ appId, deadLetter, deadLetterId, error, isRetrying, onRetry }) {
+  if (!deadLetterId && !error) return null;
+
+  if (error || !deadLetter) {
+    return (
+      <section className="rounded-xl border border-amber-300/15 bg-surface-1 p-4 sm:p-5" aria-labelledby="notification-dlq-title">
+        <h2 id="notification-dlq-title" className="text-sm font-semibold text-slate-100">Dead letter details unavailable</h2>
+        <p className="mt-1 text-xs leading-5 text-slate-400">{error || "A dead letter record is associated with this notification, but its details were not returned."}</p>
+        <button type="button" onClick={onRetry} disabled={isRetrying} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+          <RefreshCw size={13} className={isRetrying ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden="true" />
+          {isRetrying ? "Retrying..." : "Try again"}
+        </button>
+      </section>
+    );
+  }
+
+  const status = String(deadLetter.status || "UNKNOWN").toUpperCase();
+  const statusClass = deadLetterStatusStyles[status] || "border-border bg-surface-2/60 text-slate-300";
+  const deadLetterUrl = `/dashboard/${encodeURIComponent(appId)}/dlq/${encodeURIComponent(deadLetter.id)}`;
+  const safeLastError = getSafeLastError(deadLetter.lastError);
+  const processedLabel = status === "REPLAYED" ? "Replay initiated" : "Resolved";
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-amber-300/15 bg-surface-1 shadow-sm shadow-black/10" aria-labelledby="notification-dlq-title">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8 place-items-center rounded-lg border border-amber-300/15 bg-amber-300/[0.05] text-amber-200" aria-hidden="true"><Archive size={15} /></span>
+          <div>
+            <h2 id="notification-dlq-title" className="text-sm font-semibold text-slate-100">Dead Letter Queue</h2>
+            <p className="mt-0.5 font-mono text-[10px] text-slate-500">{deadLetter.id}</p>
+          </div>
+        </div>
+        <span className={`inline-flex min-h-6 items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold ${statusClass}`}>{status}</span>
+      </header>
+      <div className="space-y-4 p-4 sm:p-5">
+        <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+          <DetailField label="Failure reason" value={deadLetter.reason} />
+          <DetailField label="Attempts recorded" value={deadLetter.attemptCount} />
+          <DetailField label="DLQ created" value={formatDateTime(deadLetter.created_at)} />
+          <DetailField label={processedLabel} value={deadLetter.resolved_at ? formatDateTime(deadLetter.resolved_at) : null} />
+        </dl>
+        {safeLastError && (
+          <div className="rounded-lg border border-rose-300/15 bg-rose-300/[0.035] p-3.5">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-rose-200/80">Last error · sensitive strings redacted</p>
+            <p className="mt-1.5 break-words text-xs leading-5 text-slate-300">{safeLastError}</p>
+          </div>
+        )}
+        {status === "REPLAYED" && (
+          <p className="rounded-lg border border-violet-300/15 bg-violet-300/[0.035] px-3.5 py-3 text-xs leading-5 text-violet-100/80">
+            Replay was initiated and queued. A later delivery attempt determines whether it succeeded.
+          </p>
+        )}
+        <Link to={deadLetterUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+          <Archive size={13} aria-hidden="true" />View dead letter details
+        </Link>
+      </div>
     </section>
   );
 }
@@ -311,7 +394,7 @@ function NotificationLoadError({ appId, message, isRetrying, onRetry }) {
   );
 }
 
-export default function NotificationDetailsPanel({ appId, notification, error, notFound, isRetrying, onRetry }) {
+export default function NotificationDetailsPanel({ appId, notification, deadLetter, deadLetterError, error, notFound, isRetrying, onRetry }) {
   if (notFound) return <NotificationNotFound appId={appId} />;
   if (error || !notification) {
     return <NotificationLoadError appId={appId} message={error} isRetrying={isRetrying} onRetry={onRetry} />;
@@ -321,6 +404,7 @@ export default function NotificationDetailsPanel({ appId, notification, error, n
   const eventDetailsUrl = event?.id
     ? `/dashboard/${encodeURIComponent(appId)}/events/${encodeURIComponent(event.id)}`
     : `/dashboard/${encodeURIComponent(appId)}/events`;
+  const auditExplorerUrl = `/dashboard/${encodeURIComponent(appId)}/activity?${new URLSearchParams({ notificationId: notification.id }).toString()}`;
   const deliveryAttempts = Array.isArray(notification.deliveryAttempts) ? notification.deliveryAttempts : [];
 
   return (
@@ -337,9 +421,14 @@ export default function NotificationDetailsPanel({ appId, notification, error, n
           <span aria-hidden="true">/</span>
           <span aria-current="page" className="text-slate-300">Notification</span>
         </nav>
-        <Link to={eventDetailsUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
-          <ArrowLeft size={14} aria-hidden="true" />Back to Event
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={auditExplorerUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+            <Activity size={14} aria-hidden="true" />Audit history
+          </Link>
+          <Link to={eventDetailsUrl} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none">
+            <ArrowLeft size={14} aria-hidden="true" />Back to Event
+          </Link>
+        </div>
       </div>
 
       <div className="sr-only">
@@ -347,6 +436,14 @@ export default function NotificationDetailsPanel({ appId, notification, error, n
       </div>
 
       <NotificationOverview notification={notification} />
+      <DeadLetterContext
+        appId={appId}
+        deadLetter={deadLetter}
+        deadLetterId={notification.deadLetter?.id}
+        error={deadLetterError}
+        isRetrying={isRetrying}
+        onRetry={onRetry}
+      />
       <DeliveryAttempts attempts={deliveryAttempts} />
       <RelatedEvent appId={appId} event={event} />
     </div>

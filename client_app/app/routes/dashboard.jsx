@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, Box, Check, CircleAlert, Plus, TrendingUp, X } from "lucide-react";
+import { Box, Plus, X } from "lucide-react";
 import { data, redirect, useFetcher, useLoaderData, useRevalidator } from "react-router";
 import DashboardNavbar from "../components/dashboard/DashboardNavbar.jsx";
-import MetricCard from "../components/dashboard/MetricCard.jsx";
 import ApplicationCard from "../components/dashboard/ApplicationCard.jsx";
 
 const API_URI = import.meta.env.VITE_API_URL;
@@ -73,30 +72,6 @@ export async function action({ request }) {
     return data({ error: "Unable to connect to the application service. Try again." }, { status: 502 });
   }
 }
-
-const sampleMetrics = [
-  {
-    label: "Total messages sent",
-    value: "12,480",
-    detail: <><TrendingUp size={14} className="text-emerald-300" aria-hidden="true" /><span>+12% from last week</span></>,
-    icon: Activity,
-    tone: "violet",
-  },
-  {
-    label: "Success rate",
-    value: "99.94%",
-    detail: <><Check size={14} className="text-emerald-300" aria-hidden="true" /><span>Healthy delivery rate</span></>,
-    icon: Check,
-    tone: "green",
-  },
-  {
-    label: "Error rate",
-    value: "0.06%",
-    detail: <><CircleAlert size={14} className="text-status-error" aria-hidden="true" /><span>Within expected range</span></>,
-    icon: CircleAlert,
-    tone: "red",
-  },
-];
 
 export default function Dashboard() {
   const { info, user } = useLoaderData();
@@ -183,7 +158,7 @@ export default function Dashboard() {
           <circle cx="417" cy="882" r="4.5" />
         </g>
       </svg>
-      <DashboardNavbar user={user} />
+      <DashboardNavbar user={user} applications={applications} />
       <main id="overview" className="relative mx-auto w-full max-w-7xl px-4 pb-16 pt-9 sm:px-6 sm:pt-11 lg:px-8">
         <header className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div>
@@ -201,16 +176,6 @@ export default function Dashboard() {
             <Plus size={16} aria-hidden="true" /> Create application
           </button>
         </header>
-
-        <section aria-label="Sample delivery metrics" className="mb-10">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-slate-200">Delivery overview</h2>
-            <span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-medium text-slate-500">Sample data</span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {sampleMetrics.map((metric) => <MetricCard key={metric.label} {...metric} />)}
-          </div>
-        </section>
 
         {visibleApplications.length === 0 ? (
           <section id="applications" aria-labelledby="workspace-empty-title" className="grid min-h-72 place-items-center rounded-xl border border-dashed border-border bg-surface-1/70 px-6 text-center">

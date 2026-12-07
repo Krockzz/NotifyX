@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { data, Link, Outlet, redirect, useLoaderData, useLocation, useNavigation, useParams } from "react-router";
 import DashboardNavbar from "../../components/dashboard/DashboardNavbar.jsx";
 import ApplicationSidebar from "../../components/application/ApplicationSidebar.jsx";
@@ -9,11 +10,11 @@ export async function loader({ request, params }) {
   const user = getUserFromValidatedCookie(cookieHeader);
 
   if (!params.appId) {
-    return data({ application: null, applicationError: "An application ID is required.", user });
+    return data({ application: null, applications: [], applicationError: "An application ID is required.", user });
   }
 
   if (!API_URI) {
-    return data({ application: null, applicationError: "The application service is not configured.", user });
+    return data({ application: null, applications: [], applicationError: "The application service is not configured.", user });
   }
 
   try {
@@ -30,6 +31,7 @@ export async function loader({ request, params }) {
     if (!response.ok || payload?.success === false || !Array.isArray(payload?.data)) {
       return data({
         application: null,
+        applications: [],
         applicationError: payload?.message || "Could not load this application.",
         user,
       });
@@ -39,12 +41,14 @@ export async function loader({ request, params }) {
 
     return data({
       application,
+      applications: payload.data,
       applicationError: application ? "" : "This application was not found for your account.",
       user,
     });
   } catch {
     return data({
       application: null,
+      applications: [],
       applicationError: "Unable to connect to the application service. Try again later.",
       user,
     });
@@ -70,7 +74,9 @@ function ApplicationUnavailableState({ message }) {
 
 export default function ApplicationLayout() {
   const { appId } = useParams();
-  const { application, applicationError, user } = useLoaderData();
+  const { application, applications, applicationError, user } = useLoaderData();
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileNavigationOpen, setIsMobileNavigationOpen] = useState(false);
   const location = useLocation();
   const navigation = useNavigation();
   const pathSegments = location.pathname.split("/").filter(Boolean);
@@ -88,16 +94,28 @@ export default function ApplicationLayout() {
 
   return (
     <div className="workspace-dashboard min-h-screen">
-      <DashboardNavbar user={user} />
+      <DashboardNavbar
+        user={user}
+        applications={applications}
+        application={application}
+        appId={appId}
+        hasApplicationNavigation
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+        onToggleMobileNavigation={() => setIsMobileNavigationOpen(true)}
+      />
       {!application ? (
         <ApplicationUnavailableState message={applicationError} />
       ) : (
-        <main className="application-detail-enter mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-4 pb-12 pt-5 sm:px-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-7 lg:px-8 lg:pt-7">
+        <main className={`application-detail-enter mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-5 px-4 pb-12 pt-5 sm:px-6 lg:gap-7 lg:px-8 lg:pt-7 ${isSidebarCollapsed ? "lg:grid-cols-[68px_minmax(0,1fr)]" : "lg:grid-cols-[224px_minmax(0,1fr)]"}`}>
           <ApplicationSidebar
             appId={appId}
             currentSection={currentSection}
             application={application}
             user={user}
+            isCollapsed={isSidebarCollapsed}
+            isMobileOpen={isMobileNavigationOpen}
+            onCloseMobile={() => setIsMobileNavigationOpen(false)}
           />
           <div className="min-w-0 application-detail-panel-enter">
             {isOpeningEventDetails || isOpeningNotificationDetails || isOpeningDeadLetterDetails

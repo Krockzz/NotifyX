@@ -14,7 +14,7 @@ import SignupVisual from "../components/signup/SignupVisual.jsx";
 
 import { validateSignup } from "../utils/signupValidation.js";
 import { initialSignupValues } from "../utils/signupConstants.js";
-import SignupForm from "../components/signup/signUpForm.jsx";
+import SignupForm from "../components/signup/SignupForm.jsx";
 
 export function meta() {
   return [
