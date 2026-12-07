@@ -9,7 +9,8 @@
     "Worker": "nodemon src/kafka/startGenericConsumer.js",
     "WorkerRecovery": "nodemon src/WorkerRecovery/WorkerRecoveryStartup.js",
     "retryScheduler" : "nodemon src/Retry/startretryScheduler.js",
-    "Out" : "nodemon src/OutBox/startOutBoxPublisher.js"
+    "Out" : "nodemon src/OutBox/startOutBoxPublisher.js",
+    "test": "node --test src/test/overviewAnalytics.test.js"
 
   },
   "keywords": [],
