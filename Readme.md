@@ -1,52 +1,91 @@
 
 # NotifyX
+### Event-Driven Notification-as-a-Service Platform
 
-### Reliable, Event-Driven Notification Infrastructure.
+**Reliable. Decoupled. Scalable.**
 
-NotifyX is a multi-tenant **Notification-as-a-Service (NaaS)** platform that enables applications to manage and deliver notifications across multiple communication channels through asynchronous, event-driven processing. It provides centralized notification infrastructure with built-in reliability mechanisms, failure recovery, and delivery tracking.
+NotifyX is a multi-tenant, event-driven **Notification-as-a-Service (NaaS)** platform that provides centralized notification infrastructure for applications. It enables client applications to trigger notifications across multiple communication channels without managing the underlying delivery infrastructure.
+
+Built around asynchronous processing and reliability-focused mechanisms, NotifyX handles notification generation, channel-based routing, delivery attempts, retries, failure recovery, and lifecycle tracking.
 
 ---
 
-## What is NotifyX?
+## Table of Contents
 
-Modern applications rely on notifications to communicate important events to their users, whether it's an order confirmation, payment update, security alert, or account activity notification.
+- [Overview](#overview)
+- [Key Features](#key-features)
 
-However, managing notification delivery independently introduces additional complexity into application architecture. Applications must integrate with multiple notification providers, manage delivery failures, implement retry mechanisms, handle asynchronous processing, and maintain delivery tracking.
+---
 
-**NotifyX addresses this problem by providing a centralized Notification-as-a-Service (NaaS) infrastructure.**
+## Overview
 
-It allows multiple client applications to integrate with a shared notification platform without having to manage the underlying notification delivery infrastructure themselves.
+Modern applications depend on notifications to communicate important events to their users, such as order confirmations, payment updates, security alerts, and account activity.
 
-Applications publish business events to NotifyX, while the platform independently handles notification generation, channel-based routing, asynchronous delivery, failure recovery, and lifecycle tracking.
+However, building notification infrastructure independently introduces several engineering challenges:
 
-The goal is to make notification delivery an independent, reliable, and scalable infrastructure capability rather than a responsibility every application needs to implement from scratch.
+- **Tight Coupling:** Business logic becomes dependent on notification delivery and external providers.
+- **Infrastructure Duplication:** Every application needs to implement its own notification channels, templates, and delivery mechanisms.
+- **Delivery Reliability:** Handling transient failures, retries, duplicate processing, and worker crashes requires additional infrastructure.
+- **Scalability:** Synchronous notification processing can increase application latency and limit throughput.
+- **Limited Observability:** Tracking notification status, delivery attempts, and failures across different services becomes difficult.
+
+### The Solution
+
+NotifyX addresses these challenges by providing a centralized notification infrastructure that separates notification delivery from application business logic.
+
+Client applications publish business events to NotifyX, while the platform independently manages the complete notification lifecycle:
+
+**Event Ingestion → Notification Generation → Asynchronous Processing → Channel-Based Delivery → Failure Handling**
+
+This allows applications to focus on their core business operations while NotifyX takes responsibility for notification orchestration and delivery.
 
 ---
 
 ## Key Features
 
-- **Multi-Tenant Architecture:** Supports multiple client applications through a shared notification infrastructure with application-level configuration and isolation.
+### Core Platform
 
-- **Event-Driven Processing:** Decouples business operations from notification delivery using asynchronous event processing.
+- **Multi-Tenant Architecture**  
+  Supports multiple client applications through shared notification infrastructure with application-level configuration.
 
-- **Multi-Channel Notifications:** Supports notification delivery through Email, SMS, and Push Notification channels.
+- **Event-Driven Processing**  
+  Decouples business operations from notification delivery through asynchronous event processing.
 
-- **Configurable Event-Based Notifications:** Allows applications to configure notification channels and templates for different event types.
+- **Configurable Event-Based Notifications**  
+  Allows applications to define event types, notification templates, and enabled delivery channels.
 
-- **Transactional Outbox Pattern:** Uses persistent outbox records to reliably publish downstream notification events to Kafka.
+- **Multi-Channel Delivery**  
+  Supports Email, SMS, and Push Notifications through dedicated processing workers.
 
-- **Ordered Event Processing:** Maintains per-entity event ordering through Kafka partitioning and message-key-based routing.
+### Reliability & Fault Tolerance
 
-- **Delivery Attempt Tracking:** Tracks individual delivery attempts and uses atomic claiming mechanisms to prevent concurrent processing of the same attempt.
+- **Transactional Outbox Pattern**  
+  Uses persistent outbox records to reliably publish downstream notification events to Kafka.
 
-- **Automated Retry Mechanism:** Handles transient delivery failures through configurable retry policies and scheduled retries.
+- **Per-Entity Event Ordering**  
+  Uses Kafka partitioning and entity-based message keys to preserve event ordering for the same entity within a topic.
 
-- **Failure Recovery:** Recovers abandoned processing work through stale-record detection and recovery mechanisms.
+- **Delivery Attempt Management**  
+  Tracks individual delivery attempts and uses atomic claiming mechanisms to prevent concurrent processing of the same attempt.
 
-- **Dead Letter Queue (DLQ):** Isolates notifications that exhaust their retry attempts for further inspection and management.
+- **Automated Retry Mechanism**  
+  Handles transient delivery failures through scheduled retries and configurable retry policies.
 
-- **Audit Logging:** Maintains a chronological record of notification lifecycle events and processing activities.
+- **Stale Processing Recovery**  
+  Recovers abandoned outbox records and delivery attempts after unexpected worker or publisher failures.
 
-- **Notification Dashboard:** Provides visibility into events, notification statuses, delivery history, and operational activity.
+- **Dead Letter Queue (DLQ)**  
+  Isolates notifications that exhaust their retry attempts for further inspection and management.
+
+### Observability & Management
+
+- **Notification Lifecycle Tracking**  
+  Tracks notification states throughout the delivery lifecycle.
+
+- **Audit Logging**  
+  Maintains chronological records of notification lifecycle events and processing activities.
+
+- **Operational Dashboard**  
+  Provides visibility into events, notification statuses, delivery history, and operational activity.
 
 ---
