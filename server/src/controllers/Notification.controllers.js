@@ -231,6 +231,11 @@ const getNotificationById = asyncHandler(async (req, res) => {
           nextRetryAt: true,
         },
       },
+      deadLetter: {
+        select: {
+          id: true,
+        },
+      },
     },
   });
 
