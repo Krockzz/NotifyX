@@ -63,3 +63,28 @@ NotifyX addresses these challenges through a centralized, asynchronous notificat
 
 ---
 
+
+## System Architecture
+
+NotifyX follows a layered, event-driven architecture designed to separate notification ingestion, persistence, asynchronous processing, and delivery.
+
+The architecture enables client applications to interact with a centralized notification infrastructure while allowing individual components to operate independently.
+
+### High-Level Architecture
+
+The following diagram illustrates the overall architecture of NotifyX and the interaction between its major components.
+
+![NotifyX High-Level Architecture](./images/HLD.png)
+
+### Architecture Components
+
+| Layer | Responsibility |
+|---|---|
+| **Client Layer** | Applications that integrate with NotifyX to trigger notifications through business events. |
+| **API / Ingestion Layer** | Handles incoming requests, event validation, configuration resolution, and notification generation. |
+| **Persistence Layer** | Stores application data, events, notification records, delivery attempts, and outbox events. |
+| **Messaging Layer** | Uses Apache Kafka to distribute notification events asynchronously across processing workers. |
+| **Processing Layer** | Handles channel-specific delivery, retry scheduling, failure recovery, and dead-letter processing. |
+| **External Providers** | Integrates with external services to deliver Email, SMS, and Push Notifications. |
+
+---
