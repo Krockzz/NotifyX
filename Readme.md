@@ -74,7 +74,7 @@ The architecture enables client applications to interact with a centralized noti
 
 The following diagram illustrates the overall architecture of NotifyX and the interaction between its major components.
 
-![NotifyX High-Level Architecture](./images/HLD.png)
+![NotifyX High-Level Architecture](./images/HLD2.png)
 
 ### Architecture Components
 
