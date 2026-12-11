@@ -1,10 +1,24 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, Menu, Moon, Sun } from "lucide-react";
 import Brand from "./Brand.jsx";
 
 export default function Navigation({ theme, onToggleTheme }) {
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    function updateScrollState() {
+      setIsScrolled(window.scrollY > 12);
+    }
+
+    updateScrollState();
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+
+    return () => window.removeEventListener("scroll", updateScrollState);
+  }, []);
+
   return (
-    <header className="site-header">
+    <header className={`site-header${isScrolled ? " is-scrolled" : ""}`}>
       <nav className="nav-shell" aria-label="Main navigation">
         <Brand />
 
@@ -33,7 +47,6 @@ export default function Navigation({ theme, onToggleTheme }) {
             ) : (
               <Moon size={16} />
             )}
-            <span>{theme === "dark" ? "Light" : "Dark"}</span>
           </button>
 
           <Link className="nav-signin" to="/login">
@@ -44,7 +57,7 @@ export default function Navigation({ theme, onToggleTheme }) {
             className="button button-small button-primary"
             to="/signup"
           >
-            Signup Now <ArrowUpRight size={14} />
+            Sign up <ArrowUpRight size={14} />
           </Link>
         </div>
 

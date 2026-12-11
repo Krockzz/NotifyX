@@ -1,3 +1,4 @@
+import { useState } from "react";
 import DeveloperSection from "../components/landing/DeveloperSection.jsx";
 import FeatureSection from "../components/landing/FeatureSection.jsx";
 import FeatureStrip from "../components/landing/FeatureStrip.jsx";
@@ -22,6 +23,7 @@ export function meta() {
 
 
 export default function Home() {
+  const [previewHighlight, setPreviewHighlight] = useState(null);
   const { theme, toggleTheme } = useThemePreference();
   const landingRef = useScrollReveal();
 
@@ -29,8 +31,11 @@ export default function Home() {
     <div className="landing-page" ref={landingRef}>
       <Navigation theme={theme} onToggleTheme={toggleTheme} />
       <main>
-        <Hero />
-        <FeatureStrip />
+        <Hero previewHighlight={previewHighlight} />
+        <FeatureStrip
+          previewHighlight={previewHighlight}
+          onPreviewHighlightChange={setPreviewHighlight}
+        />
         <FeatureSection />
         <WorkflowSection />
         <DeveloperSection />
