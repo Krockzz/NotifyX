@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Plus, X } from "lucide-react";
+import { AlertCircle, Box, LoaderCircle, Plus, X } from "lucide-react";
 import { data, redirect, useFetcher, useLoaderData, useRevalidator } from "react-router";
 import DashboardNavbar from "../components/dashboard/DashboardNavbar.jsx";
 import ApplicationCard from "../components/dashboard/ApplicationCard.jsx";
@@ -30,16 +30,50 @@ function getUserFromValidatedCookie(cookieHeader) {
 
 export async function loader({ request }) {
   const cookieHeader = request.headers.get("cookie") || "";
-  const res = await fetch(`${API_URI}/api/v1/applications/get-applications`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json", Cookie: cookieHeader },
-    credentials: "include",
-  });
+  const user = getUserFromValidatedCookie(cookieHeader);
 
-  if ([400, 401, 403].includes(res.status) || !res.ok) return redirect("/login");
+  if (!API_URI) {
+    return data({ info: null, user, loadError: "Application service is not configured. Try again later." });
+  }
 
-  const info = await res.json();
-  return data({ info, user: getUserFromValidatedCookie(cookieHeader) });
+  try {
+    const apiUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/applications/get-applications`;
+    const response = await fetch(apiUrl, {
+      method: "GET",
+      headers: { Accept: "application/json", Cookie: cookieHeader },
+      credentials: "include",
+      signal: request.signal,
+    });
+
+    if ([401, 403].includes(response.status)) return redirect("/login");
+
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      return data({
+        info: null,
+        user,
+        loadError: payload?.message || `Could not load applications (HTTP ${response.status}).`,
+      });
+    }
+
+    if (payload?.success === false || !Array.isArray(payload?.data)) {
+      return data({
+        info: null,
+        user,
+        loadError: payload?.message || "The application service returned an invalid applications response.",
+      });
+    }
+
+    return data({ info: payload, user, loadError: "" });
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+
+    return data({
+      info: null,
+      user,
+      loadError: "Unable to connect to the application service. Check your connection and try again.",
+    });
+  }
 }
 
 export async function action({ request }) {
@@ -74,7 +108,7 @@ export async function action({ request }) {
 }
 
 export default function Dashboard() {
-  const { info, user } = useLoaderData();
+  const { info, user, loadError = "" } = useLoaderData();
   const fetcher = useFetcher();
   const revalidator = useRevalidator();
   const dialogRef = useRef(null);
@@ -84,6 +118,7 @@ export default function Dashboard() {
   const applications = Array.isArray(info?.data) ? info.data : [];
   const visibleApplications = applications.filter((application) => !deletedApplicationIds.includes(application.id));
   const isSubmitting = fetcher.state !== "idle";
+  const isRetryingApplicationLoad = revalidator.state !== "idle";
 
   function handleApplicationChanged({ id, type }) {
     if (type === "delete") {
@@ -177,7 +212,30 @@ export default function Dashboard() {
           </button>
         </header>
 
-        {visibleApplications.length === 0 ? (
+        {loadError ? (
+          <section role="alert" className="rounded-xl border border-rose-300/15 bg-surface-1/90 p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-rose-300/15 bg-rose-300/[0.05] text-rose-300" aria-hidden="true">
+                  <AlertCircle size={17} />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-100">Unable to load applications</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-400">{loadError}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => revalidator.revalidate()}
+                disabled={isRetryingApplicationLoad}
+                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border px-3.5 text-sm font-medium text-slate-200 transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+              >
+                {isRetryingApplicationLoad && <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />}
+                {isRetryingApplicationLoad ? "Retrying…" : "Try again"}
+              </button>
+            </div>
+          </section>
+        ) : visibleApplications.length === 0 ? (
           <section id="applications" aria-labelledby="workspace-empty-title" className="grid min-h-72 place-items-center rounded-xl border border-dashed border-border bg-surface-1/70 px-6 text-center">
             <div className="max-w-sm">
               <span className="mx-auto grid size-12 place-items-center rounded-xl border border-border bg-surface-2 text-slate-400">

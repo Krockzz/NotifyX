@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Link, useFetcher, useLocation, useNavigate, useNavigation, useRevalidator } from "react-router";
 import { createPortal } from "react-dom";
+import { API_URI } from "../../routes/application/shared.js";
 
 const EMPTY_API_KEYS = [];
 
@@ -1302,7 +1303,69 @@ export function EventTypesPanel({
 
 export function ChannelsPanel({ eventTypes = [], error = "", appId, application, user }) {
   const revalidator = useRevalidator();
+  const navigate = useNavigate();
+  const [channelEntries, setChannelEntries] = useState(eventTypes);
+  const [retryingEventTypeIds, setRetryingEventTypeIds] = useState(() => new Set());
+  const retryLocksRef = useRef(new Set());
   const isLoading = revalidator.state === "loading";
+
+  useEffect(() => {
+    setChannelEntries(eventTypes);
+  }, [appId, eventTypes]);
+
+  async function retryEventTypeChannels(eventTypeId) {
+    if (!appId || retryLocksRef.current.has(eventTypeId)) return;
+
+    retryLocksRef.current.add(eventTypeId);
+    setRetryingEventTypeIds((currentIds) => new Set(currentIds).add(eventTypeId));
+
+    try {
+      if (!API_URI) {
+        throw new Error("The application service is not configured.");
+      }
+
+      const apiUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/eventChannels/get-channels/${encodeURIComponent(eventTypeId)}`;
+      const response = await fetch(apiUrl, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "include",
+      });
+
+      if ([401, 403].includes(response.status)) {
+        navigate("/login");
+        return;
+      }
+
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success === false || !Array.isArray(payload?.data)) {
+        throw new Error(payload?.message || `Could not load channels (HTTP ${response.status}).`);
+      }
+
+      setChannelEntries((currentEntries) => currentEntries.map((entry) => (
+        String(entry.eventType.id) === String(eventTypeId)
+          ? { ...entry, channels: payload.data, error: "" }
+          : entry
+      )));
+    } catch (retryError) {
+      setChannelEntries((currentEntries) => currentEntries.map((entry) => (
+        String(entry.eventType.id) === String(eventTypeId)
+          ? {
+            ...entry,
+            error: retryError instanceof Error
+              ? retryError.message
+              : "Unable to load channels for this Event Type. Try again.",
+          }
+          : entry
+      )));
+    } finally {
+      retryLocksRef.current.delete(eventTypeId);
+      setRetryingEventTypeIds((currentIds) => {
+        const nextIds = new Set(currentIds);
+        nextIds.delete(eventTypeId);
+        return nextIds;
+      });
+    }
+  }
 
   return (
     <SectionPanel
@@ -1348,61 +1411,76 @@ export function ChannelsPanel({ eventTypes = [], error = "", appId, application,
         </div>
       ) : (
         <div className="divide-y divide-border">
-          {eventTypes.map(({ eventType, channels, error: channelError }) => (
-            <section key={eventType.id} className="p-4 sm:p-5" aria-labelledby={`channel-event-${eventType.id}`}>
-              <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <h2 id={`channel-event-${eventType.id}`} className="break-all font-mono text-sm font-semibold text-slate-100">
-                    {eventType.eventCode || "Unnamed Event Type"}
-                  </h2>
-                  {eventType.description && <p className="mt-1.5 text-xs leading-5 text-slate-500">{eventType.description}</p>}
-                </div>
-                <Link
-                  to={`/dashboard/${encodeURIComponent(appId)}/event-types?eventTypeId=${encodeURIComponent(eventType.id)}`}
-                  state={{ application, user }}
-                  className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:border-violet-300/25 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
-                >
-                  Configure channels
-                </Link>
-              </header>
+          {channelEntries.map(({ eventType, channels, error: channelError }) => {
+            const isRetrying = retryingEventTypeIds.has(eventType.id);
 
-              {channelError ? (
-                <p role="alert" className="mt-4 rounded-lg border border-rose-300/15 bg-rose-300/[0.05] px-3 py-2.5 text-xs leading-5 text-rose-300">{channelError}</p>
-              ) : channels.length === 0 ? (
-                <div className="mt-4 rounded-lg border border-dashed border-border bg-surface-2/20 px-4 py-5 text-center sm:text-left">
-                  <p className="text-xs font-medium text-slate-400">No channels configured for this Event Type</p>
-                  <p className="mt-1 text-[11px] leading-5 text-slate-600">Channel settings are managed individually for each Event Type.</p>
-                </div>
-              ) : (
-                <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {channels.map((channel) => {
-                    const isEnabled = channel.isEnabled === true;
+            return (
+              <section key={eventType.id} className="p-4 sm:p-5" aria-labelledby={`channel-event-${eventType.id}`}>
+                <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <h2 id={`channel-event-${eventType.id}`} className="break-all font-mono text-sm font-semibold text-slate-100">
+                      {eventType.eventCode || "Unnamed Event Type"}
+                    </h2>
+                    {eventType.description && <p className="mt-1.5 text-xs leading-5 text-slate-500">{eventType.description}</p>}
+                  </div>
+                  <Link
+                    to={`/dashboard/${encodeURIComponent(appId)}/event-types?eventTypeId=${encodeURIComponent(eventType.id)}`}
+                    state={{ application, user }}
+                    className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:border-violet-300/25 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+                  >
+                    Configure channels
+                  </Link>
+                </header>
 
-                    return (
-                      <li key={channel.id} className="min-w-0 rounded-lg border border-border bg-surface-2/30 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-slate-200">{channel.channelType}</span>
-                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${isEnabled
-                            ? "border-emerald-300/15 bg-emerald-300/[0.06] text-emerald-300"
-                            : "border-border bg-surface-2/70 text-slate-400"
-                          }`}>
-                            <span className={`size-1.5 rounded-full ${isEnabled ? "bg-emerald-300" : "bg-slate-500"}`} aria-hidden="true" />
-                            {isEnabled ? "Enabled" : "Disabled"}
-                          </span>
-                        </div>
-                        {channel.recipientPath && (
-                          <p className="mt-3 break-all border-t border-border/70 pt-2.5 text-[11px] leading-5 text-slate-500">
-                            <span className="text-slate-600">Recipient path</span>
-                            <span className="mt-0.5 block font-mono text-slate-400">{channel.recipientPath}</span>
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          ))}
+                {channelError ? (
+                  <div className="mt-4 flex flex-col gap-3 rounded-lg border border-rose-300/15 bg-rose-300/[0.05] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <p role="alert" className="text-xs leading-5 text-rose-300">{channelError}</p>
+                    <button
+                      type="button"
+                      onClick={() => retryEventTypeChannels(eventType.id)}
+                      disabled={isRetrying || isLoading}
+                      className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-md border border-border px-2.5 text-xs font-medium text-slate-300 transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 sm:self-center"
+                    >
+                      {isRetrying && <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />}
+                      {isRetrying ? "Retrying…" : "Retry"}
+                    </button>
+                  </div>
+                ) : channels.length === 0 ? (
+                  <div className="mt-4 rounded-lg border border-dashed border-border bg-surface-2/20 px-4 py-5 text-center sm:text-left">
+                    <p className="text-xs font-medium text-slate-400">No channels configured for this Event Type</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-600">Channel settings are managed individually for this Event Type.</p>
+                  </div>
+                ) : (
+                  <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {channels.map((channel) => {
+                      const isEnabled = channel.isEnabled === true;
+
+                      return (
+                        <li key={channel.id} className="min-w-0 rounded-lg border border-border bg-surface-2/30 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-slate-200">{channel.channelType}</span>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${isEnabled
+                              ? "border-emerald-300/15 bg-emerald-300/[0.06] text-emerald-300"
+                              : "border-border bg-surface-2/70 text-slate-400"
+                            }`}>
+                              <span className={`size-1.5 rounded-full ${isEnabled ? "bg-emerald-300" : "bg-slate-500"}`} aria-hidden="true" />
+                              {isEnabled ? "Enabled" : "Disabled"}
+                            </span>
+                          </div>
+                          {channel.recipientPath && (
+                            <p className="mt-3 break-all border-t border-border/70 pt-2.5 text-[11px] leading-5 text-slate-500">
+                              <span className="text-slate-600">Recipient path</span>
+                              <span className="mt-0.5 block font-mono text-slate-400">{channel.recipientPath}</span>
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </SectionPanel>

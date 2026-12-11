@@ -11,7 +11,7 @@ import {
   CircleAlert,
 } from "lucide-react";
 
-import { Form, Link, useNavigation } from "react-router";
+import { Form, Link, useFetcher, useNavigation } from "react-router";
 
 function formatCreatedDate(value) {
   if (!value) return null;
@@ -55,6 +55,7 @@ export default function ApplicationCard({ application, onChanged, user }) {
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
 
+  const deleteFetcher = useFetcher();
   const navigation = useNavigation();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -77,9 +78,10 @@ export default function ApplicationCard({ application, onChanged, user }) {
     .map(getChannelName)
     .filter(Boolean);
 
-  const isSubmitting =
-    navigation.state !== "idle" &&
-    navigation.formData?.get("appId") === String(appId);
+  const isSubmitting = dialogMode === "delete"
+    ? deleteFetcher.state !== "idle"
+    : navigation.state !== "idle"
+      && navigation.formData?.get("appId") === String(appId);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -151,8 +153,22 @@ export default function ApplicationCard({ application, onChanged, user }) {
         setError("Application name is required.");
         inputRef.current?.focus();
       }
+
+      return;
     }
+
+    event.preventDefault();
+    deleteFetcher.submit(event.currentTarget, {
+      method: "post",
+      action: `/dashboard/delete/${encodeURIComponent(appId)}`,
+    });
   }
+
+  useEffect(() => {
+    if (deleteFetcher.data?.error) {
+      setError(deleteFetcher.data.error);
+    }
+  }, [deleteFetcher.data]);
 
   function handleDialogClose() {
     setDialogMode(null);

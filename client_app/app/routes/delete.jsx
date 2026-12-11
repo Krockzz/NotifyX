@@ -1,10 +1,10 @@
 
-import { redirect, data } from "react-router";
+import { data, redirect } from "react-router";
 
 const API_URI = import.meta.env.VITE_API_URL;
 
 export async function action({ request, params }) {
-    const cookieHeader = request.headers.get("Cookie");
+    const cookieHeader = request.headers.get("Cookie") || "";
     const appId = params.appId;
 
     if (!appId) {
@@ -14,31 +14,46 @@ export async function action({ request, params }) {
         );
     }
 
+    if (!API_URI) {
+        return data(
+            { error: "Application service is not configured. Please try again later." },
+            { status: 500 }
+        );
+    }
+
     try {
         const response = await fetch(
-            `${API_URI}/api/v1/applications/deleteApp/${appId}`,
+            `${API_URI.replace(/\/+$/, "")}/api/v1/applications/deleteApp/${encodeURIComponent(appId)}`,
             {
                 method: "POST",
+                credentials: "include",
                 headers: {
                     "Content-Type": "application/json",
+                    Accept: "application/json",
                     ...(cookieHeader && { Cookie: cookieHeader }),
                 },
                 body: JSON.stringify({ appId }),
             }
         );
 
-        if (!response.ok) {
+        if ([401, 403].includes(response.status)) {
+            return redirect("/login");
+        }
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok || result?.success === false) {
             return data(
-                { message: "Something went wrong while deleting the application" },
-                { status: response.status }
+                { error: result?.message || "Could not delete the application. Please try again." },
+                { status: response.status || 400 }
             );
         }
 
         return redirect("/dashboard");
-    } catch (err) {
+    } catch {
         return data(
-            { message: err.message || "Something went wrong" },
-            { status: 500 }
+            { error: "Unable to connect to the application service. Check your connection and try again." },
+            { status: 502 }
         );
     }
 }

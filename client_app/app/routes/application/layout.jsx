@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { data, Link, Outlet, redirect, useLoaderData, useLocation, useNavigation, useParams } from "react-router";
 import DashboardNavbar from "../../components/dashboard/DashboardNavbar.jsx";
 import ApplicationSidebar from "../../components/application/ApplicationSidebar.jsx";
 import EventDetailsSkeleton from "../../components/application/EventDetailsSkeleton.jsx";
 import { API_URI, getCookieHeaders, getUserFromValidatedCookie } from "./shared.js";
+
+const CONFIGURATION_SECTIONS = new Set(["settings", "channels", "event-types", "templates"]);
+const CONFIGURATION_SECTION_LABELS = {
+  settings: "application settings",
+  channels: "channel configurations",
+  "event-types": "Event Types",
+  templates: "templates",
+};
 
 export async function loader({ request, params }) {
   const cookieHeader = request.headers.get("Cookie") || "";
@@ -91,6 +99,36 @@ export default function ApplicationLayout() {
   const isOpeningDeadLetterDetails = navigation.state === "loading"
     && navigation.location?.pathname.startsWith(deadLetterDetailsPath)
     && navigation.location.pathname !== deadLetterDetailsPath.slice(0, -1);
+  const pendingPath = navigation.state === "loading"
+    && navigation.location?.pathname !== location.pathname
+    ? navigation.location.pathname
+    : "";
+  const pendingPathSegments = pendingPath.split("/").filter(Boolean);
+  const pendingConfigurationSection = pendingPathSegments[0] === "dashboard"
+    ? pendingPathSegments[2]
+    : "";
+  const pendingConfigurationPath = CONFIGURATION_SECTIONS.has(pendingConfigurationSection)
+    ? pendingPath
+    : "";
+  const [delayedConfigurationPath, setDelayedConfigurationPath] = useState("");
+
+  useEffect(() => {
+    if (!pendingConfigurationPath) {
+      setDelayedConfigurationPath("");
+      return undefined;
+    }
+
+    setDelayedConfigurationPath("");
+    const timeout = window.setTimeout(() => {
+      setDelayedConfigurationPath(pendingConfigurationPath);
+    }, 120);
+
+    return () => window.clearTimeout(timeout);
+  }, [pendingConfigurationPath]);
+
+  const isOpeningConfigurationPage = delayedConfigurationPath === pendingConfigurationPath
+    && Boolean(pendingConfigurationPath);
+  const configurationLoadingLabel = CONFIGURATION_SECTION_LABELS[pendingConfigurationSection];
 
   return (
     <div className="workspace-dashboard min-h-screen">
@@ -120,6 +158,8 @@ export default function ApplicationLayout() {
           <div className="min-w-0 application-detail-panel-enter">
             {isOpeningEventDetails || isOpeningNotificationDetails || isOpeningDeadLetterDetails
               ? <EventDetailsSkeleton />
+              : isOpeningConfigurationPage
+                ? <EventDetailsSkeleton label={`Loading ${configurationLoadingLabel}`} />
               : <Outlet context={{ appId, application, user }} />
             }
           </div>

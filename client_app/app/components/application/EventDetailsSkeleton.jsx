@@ -1,6 +1,6 @@
-export default function EventDetailsSkeleton() {
+export default function EventDetailsSkeleton({ label = "Loading event details" }) {
   return (
-    <div className="space-y-5" role="status" aria-label="Loading event details">
+    <div className="space-y-5" role="status" aria-label={label}>
       <div className="h-4 w-36 animate-pulse motion-reduce:animate-none rounded bg-surface-2" />
       <div className="rounded-xl border border-border bg-surface-1 p-5 sm:p-6">
         <div className="h-3 w-32 animate-pulse motion-reduce:animate-none rounded bg-surface-2" />
