@@ -1018,11 +1018,11 @@ export function EventTypesPanel({
     <>
       <SectionPanel
         icon={ListChecks}
-        eyebrow="Events"
+        eyebrow="Configuration"
         title={detailView ? selectedEventType?.eventCode || "Event Type configuration" : "Event Types"}
         description={detailView
-          ? "Review this Event Type and configure its notification channels."
-          : "Define the named events your application can send to NotifyX."}
+          ? "Review this Event Type and configure its delivery channels."
+          : "Define the named events your application can send to NotifyX and configure their delivery channels."}
         action={detailView ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
@@ -1300,15 +1300,238 @@ export function EventTypesPanel({
   );
 }
 
-export function ChannelsPanel() {
-  return <SectionPanel icon={Radio} eyebrow="Delivery" title="Channels" description="Review the delivery destinations and notification routes for this application." />;
+export function ChannelsPanel({ eventTypes = [], error = "", appId, application, user }) {
+  const revalidator = useRevalidator();
+  const isLoading = revalidator.state === "loading";
+
+  return (
+    <SectionPanel
+      icon={Radio}
+      eyebrow="Configuration"
+      title="Channels"
+      description="Review channel destinations configured for each Event Type in this application."
+    >
+      {error ? (
+        <div className="grid min-h-56 place-items-center px-5 py-10 text-center">
+          <div className="max-w-md">
+            <span className="mx-auto grid size-10 place-items-center rounded-xl border border-rose-300/15 bg-rose-300/[0.05] text-rose-300">
+              <AlertCircle size={17} aria-hidden="true" />
+            </span>
+            <p role="alert" className="mt-3 text-sm leading-6 text-slate-300">{error}</p>
+            <button
+              type="button"
+              onClick={() => revalidator.revalidate()}
+              disabled={isLoading}
+              className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-medium text-slate-200 transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+            >
+              {isLoading && <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />}
+              {isLoading ? "Retrying…" : "Try again"}
+            </button>
+          </div>
+        </div>
+      ) : eventTypes.length === 0 ? (
+        <div className="grid min-h-56 place-items-center px-5 py-10 text-center">
+          <div className="max-w-sm">
+            <span className="mx-auto grid size-10 place-items-center rounded-xl border border-border bg-surface-2/50 text-slate-500">
+              <Radio size={17} aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-medium text-slate-300">No Event Types yet</p>
+            <p className="mt-1.5 text-xs leading-5 text-slate-500">Create an Event Type before configuring its delivery channels.</p>
+            <Link
+              to={`/dashboard/${encodeURIComponent(appId)}/event-types`}
+              state={{ application, user }}
+              className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-medium text-slate-200 transition hover:border-violet-300/25 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+            >
+              Open Event Types
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="divide-y divide-border">
+          {eventTypes.map(({ eventType, channels, error: channelError }) => (
+            <section key={eventType.id} className="p-4 sm:p-5" aria-labelledby={`channel-event-${eventType.id}`}>
+              <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <h2 id={`channel-event-${eventType.id}`} className="break-all font-mono text-sm font-semibold text-slate-100">
+                    {eventType.eventCode || "Unnamed Event Type"}
+                  </h2>
+                  {eventType.description && <p className="mt-1.5 text-xs leading-5 text-slate-500">{eventType.description}</p>}
+                </div>
+                <Link
+                  to={`/dashboard/${encodeURIComponent(appId)}/event-types?eventTypeId=${encodeURIComponent(eventType.id)}`}
+                  state={{ application, user }}
+                  className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:border-violet-300/25 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+                >
+                  Configure channels
+                </Link>
+              </header>
+
+              {channelError ? (
+                <p role="alert" className="mt-4 rounded-lg border border-rose-300/15 bg-rose-300/[0.05] px-3 py-2.5 text-xs leading-5 text-rose-300">{channelError}</p>
+              ) : channels.length === 0 ? (
+                <div className="mt-4 rounded-lg border border-dashed border-border bg-surface-2/20 px-4 py-5 text-center sm:text-left">
+                  <p className="text-xs font-medium text-slate-400">No channels configured for this Event Type</p>
+                  <p className="mt-1 text-[11px] leading-5 text-slate-600">Channel settings are managed individually for each Event Type.</p>
+                </div>
+              ) : (
+                <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {channels.map((channel) => {
+                    const isEnabled = channel.isEnabled === true;
+
+                    return (
+                      <li key={channel.id} className="min-w-0 rounded-lg border border-border bg-surface-2/30 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-semibold text-slate-200">{channel.channelType}</span>
+                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${isEnabled
+                            ? "border-emerald-300/15 bg-emerald-300/[0.06] text-emerald-300"
+                            : "border-border bg-surface-2/70 text-slate-400"
+                          }`}>
+                            <span className={`size-1.5 rounded-full ${isEnabled ? "bg-emerald-300" : "bg-slate-500"}`} aria-hidden="true" />
+                            {isEnabled ? "Enabled" : "Disabled"}
+                          </span>
+                        </div>
+                        {channel.recipientPath && (
+                          <p className="mt-3 break-all border-t border-border/70 pt-2.5 text-[11px] leading-5 text-slate-500">
+                            <span className="text-slate-600">Recipient path</span>
+                            <span className="mt-0.5 block font-mono text-slate-400">{channel.recipientPath}</span>
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+    </SectionPanel>
+  );
 }
 
 export function ActivityPanel() {
   return <SectionPanel icon={BellRing} eyebrow="Observability" title="Activity / Logs" description="Inspect event processing and notification delivery outcomes for this application." />;
 }
 
-export function SettingsPanel() {
-  return <SectionPanel icon={Settings2} eyebrow="Workspace" title="Settings" description="Review application-level preferences and configuration." />;
+export function SettingsPanel({ application, applicationError = "" }) {
+  const fetcher = useFetcher();
+  const revalidator = useRevalidator();
+  const [appName, setAppName] = useState(application?.appName || "");
+  const [isActive, setIsActive] = useState(application?.isActive === true);
+  const isSaving = fetcher.state !== "idle";
+  const saveResult = fetcher.data;
+  const hasSavedValues = saveResult?.success
+    && saveResult.application?.appName === appName
+    && saveResult.application?.isActive === isActive;
+
+  useEffect(() => {
+    setAppName(application?.appName || "");
+    setIsActive(application?.isActive === true);
+  }, [application?.id, application?.appName, application?.isActive]);
+
+  if (!application) {
+    const isLoading = revalidator.state === "loading";
+
+    return (
+      <SectionPanel icon={Settings2} eyebrow="Configuration" title="Settings" description="Manage the profile and availability of this application.">
+        <div className="grid min-h-56 place-items-center px-5 py-10 text-center">
+          <div className="max-w-sm">
+            <p role={applicationError ? "alert" : undefined} className="text-sm leading-6 text-slate-400">
+              {isLoading ? "Loading application settings…" : applicationError || "Application settings are unavailable."}
+            </p>
+            <button
+              type="button"
+              onClick={() => revalidator.revalidate()}
+              disabled={isLoading}
+              className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-medium text-slate-200 transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+            >
+              {isLoading && <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />}
+              {isLoading ? "Loading…" : "Try again"}
+            </button>
+          </div>
+        </div>
+      </SectionPanel>
+    );
+  }
+
+  return (
+    <SectionPanel
+      icon={Settings2}
+      eyebrow="Configuration"
+      title="Settings"
+      description="Manage the profile and availability of this application."
+    >
+      <div className="p-5 sm:p-6">
+        <div className="max-w-2xl">
+          <div className="mb-6">
+            <h2 className="text-base font-semibold text-slate-100">Application profile</h2>
+            <p className="mt-1.5 text-sm leading-6 text-slate-500">Update the name shown across your NotifyX workspace and choose whether this application is active.</p>
+          </div>
+
+          <fetcher.Form
+            method="post"
+            onSubmit={(event) => {
+              if (isSaving || !appName.trim()) event.preventDefault();
+            }}
+            className="grid gap-5"
+          >
+            <div>
+              <label htmlFor="application-name" className="mb-2 block text-sm font-medium text-slate-300">Application name</label>
+              <input
+                id="application-name"
+                name="appName"
+                value={appName}
+                onChange={(event) => setAppName(event.target.value)}
+                maxLength={255}
+                required
+                aria-describedby="application-name-help"
+                className="min-h-11 w-full rounded-lg border border-border bg-surface-2/60 px-3.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-violet-300/50 focus:ring-2 focus:ring-violet-300/15"
+              />
+              <p id="application-name-help" className="mt-2 text-xs text-slate-500">This name identifies the application in your dashboard.</p>
+            </div>
+
+            <div className="flex flex-col gap-4 rounded-xl border border-border bg-surface-2/25 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <label htmlFor="application-status" className="block text-sm font-medium text-slate-200">Application status</label>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Choose whether this application is currently active.</p>
+              </div>
+              <select
+                id="application-status"
+                name="isActive"
+                value={String(isActive)}
+                onChange={(event) => setIsActive(event.target.value === "true")}
+                className="min-h-10 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm text-slate-200 outline-none transition focus:border-violet-300/50 focus:ring-2 focus:ring-violet-300/15 sm:w-40"
+              >
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+
+            {saveResult?.success === false && (
+              <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/[0.06] px-3.5 py-3 text-sm leading-5 text-rose-300">
+                {saveResult.message || "Could not save application settings."}
+              </p>
+            )}
+            {hasSavedValues && (
+              <p role="status" className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.05] px-3.5 py-3 text-sm text-emerald-300">
+                {saveResult.message || "Application settings saved."}
+              </p>
+            )}
+
+            <div className="flex justify-end border-t border-border pt-4">
+              <button
+                type="submit"
+                disabled={isSaving || !appName.trim()}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-500 px-4 text-sm font-medium text-white transition hover:bg-violet-400 disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
+              >
+                {isSaving && <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />}
+                {isSaving ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </fetcher.Form>
+        </div>
+      </div>
+    </SectionPanel>
+  );
 }
 

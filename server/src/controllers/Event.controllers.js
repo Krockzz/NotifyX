@@ -97,6 +97,24 @@ const injestEvent = asyncHandler(async (req, res) => {
 
 
     const event = await prisma.$transaction(async (tx) => {
+        // Serialize event creation with application deletion.
+        const lockedApplications = await tx.$queryRaw`
+            SELECT "id", "isActive"
+            FROM "Application"
+            WHERE "id" = ${application.id}
+            FOR UPDATE
+        `;
+
+        const lockedApplication = lockedApplications[0];
+
+        if (!lockedApplication) {
+            throw new ApiError(404, "Application not found");
+        }
+
+        if (!lockedApplication.isActive) {
+            throw new ApiError(403, "Application is inactive");
+        }
+
         const persistedEvent = await tx.event.create({
             data: {
                 appId: application.id,

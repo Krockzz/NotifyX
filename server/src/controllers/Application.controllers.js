@@ -245,59 +245,62 @@ const updateApplication = asyncHandler(async (req, res) => {
 });
 
 const deleteApplication = asyncHandler(async (req, res) => {
+    const { appId } = req.params;
 
-    const{appId} = req.params
-
-    if(!appId){
-        throw new ApiError(
-            400,
-            "Plz select any app"
-        )
+    if (!appId) {
+        throw new ApiError(400, "Application ID is required");
     }
 
-    const user = req.user?.id;
+    const userId = req.user?.id;
 
-    if(!user){
-        throw new ApiError(
-            400,
-            "User needs to be authenticated"
-        )
+    if (!userId) {
+        throw new ApiError(401, "User needs to be authenticated");
     }
 
+    await prisma.$transaction(async (tx) => {
+        // This lock also coordinates deletion with event ingestion.
+        const ownedApplications = await tx.$queryRaw`
+            SELECT "id"
+            FROM "Application"
+            WHERE "id" = ${appId} AND "userId" = ${userId}
+            FOR UPDATE
+        `;
 
-    const application = await prisma.application.findFirst({
-
-        where : {
-            id : appId,
-            userId : user
+        if (ownedApplications.length === 0) {
+            throw new ApiError(404, "Application not found");
         }
-    })
 
-    if(!application){
+        const existingEvent = await tx.event.findFirst({
+            where: { appId },
+            select: { id: true },
+        });
 
-        throw new ApiError(400 , "App not found")
-    }
+        if (existingEvent) {
+            throw new ApiError(
+                409,
+                "This application cannot be deleted because it has Events."
+            );
+        }
 
-    const deleteApp  =  await prisma.application.delete( { 
+        await tx.eventType.deleteMany({
+            where: { appId },
+          });
 
-        where : {
-            id : appId,
-            userId : user
-        },
+        await tx.auditLedger.deleteMany({
+            where: { appId },
+        });
 
-    })
+        await tx.application.delete({
+            where: { id: appId },
+        });
+    });
 
-
-        return res
-        .status(200)
-        .json(
-            new ApiResponse(
-                200,
-                {},
-                "Application deleted successfully"
-            )
-        );
+    return res.status(200).json(
+        new ApiResponse(200, {}, "Application deleted successfully")
+    );
 })
+
+
 
 
 export {

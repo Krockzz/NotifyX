@@ -1,10 +1,21 @@
-import { Archive, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import {
+  Archive,
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  RefreshCw,
+  RotateCcw,
+  Search,
+} from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigation, useRevalidator } from "react-router";
+import { useEffect, useState } from "react";
 
 const STATUS_STYLES = {
   PENDING: "border-amber-300/20 bg-amber-300/[0.07] text-amber-200",
   REPLAYED: "border-violet-300/20 bg-violet-300/[0.07] text-violet-200",
-  RESOLVED: "border-emerald-300/20 bg-emerald-300/[0.07] text-emerald-200",
+  RESOLVED: "border-border bg-surface-2/60 text-slate-400",
 };
 
 function formatDateTime(value) {
@@ -54,6 +65,104 @@ function DeadLettersTableSkeleton() {
   );
 }
 
+function AnalyticsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="Loading DLQ analytics" role="status">
+      <span className="sr-only">Loading DLQ analytics</span>
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className="rounded-xl border border-border bg-surface-1 p-4">
+          <span className="block h-3 w-24 animate-pulse rounded bg-surface-2" />
+          <span className="mt-4 block h-7 w-16 animate-pulse rounded bg-surface-2" />
+          <span className="mt-2 block h-3 w-28 animate-pulse rounded bg-surface-2" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const ANALYTICS_CARDS = [
+  {
+    label: "Total DLQ records",
+    description: "Across this application",
+    icon: Archive,
+    value: (analytics) => analytics.totalCount,
+    accent: "text-violet-300",
+  },
+  {
+    label: "Pending",
+    description: "Awaiting replay or resolution",
+    icon: Clock3,
+    value: (analytics) => analytics.countsByStatus.PENDING,
+    accent: "text-amber-300",
+  },
+  {
+    label: "Replayed",
+    description: "Replay accepted and queued",
+    icon: RotateCcw,
+    value: (analytics) => analytics.countsByStatus.REPLAYED,
+    accent: "text-violet-300",
+  },
+  {
+    label: "Resolved",
+    description: "RESOLVED status",
+    icon: CheckCircle2,
+    value: (analytics) => analytics.countsByStatus.RESOLVED,
+    accent: "text-slate-400",
+  },
+  {
+    label: "Recent entries",
+    description: (analytics) => `Last ${analytics.recentEntries.windowDays} days`,
+    icon: CalendarClock,
+    value: (analytics) => analytics.recentEntries.count,
+    accent: "text-teal-300",
+  },
+];
+
+function AnalyticsSummary({ analytics, error, isLoading, onRetry }) {
+  if (!analytics) {
+    if (error) {
+      return (
+        <section className="rounded-xl border border-rose-300/15 bg-surface-1 px-4 py-4 sm:flex sm:items-center sm:justify-between sm:gap-4" aria-label="DLQ analytics" aria-busy={isLoading}>
+          <div role="alert">
+            <h2 className="text-sm font-medium text-rose-200">DLQ analytics could not be loaded</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-400">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={isLoading}
+            className="mt-3 inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-slate-300 transition hover:bg-surface-2 disabled:cursor-wait disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 motion-reduce:transition-none sm:mt-0"
+          >
+            <RefreshCw size={14} className={isLoading ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden="true" />
+            {isLoading ? "Retrying..." : "Retry analytics"}
+          </button>
+        </section>
+      );
+    }
+
+    return <AnalyticsSkeleton />;
+  }
+
+  return (
+    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="DLQ analytics" aria-busy={isLoading}>
+      {ANALYTICS_CARDS.map(({ label, description, icon: Icon, value, accent }) => (
+        <article key={label} className="min-w-0 rounded-xl border border-border bg-surface-1 p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+            <Icon size={15} className={accent} aria-hidden="true" />
+            <h2>{label}</h2>
+          </div>
+          <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight text-slate-100">
+            {new Intl.NumberFormat().format(Number(value(analytics)) || 0)}
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            {typeof description === "function" ? description(analytics) : description}
+          </p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export function DeadLettersSkeleton() {
   return (
     <section className="min-w-0 space-y-6" aria-label="Loading dead letters">
@@ -62,8 +171,11 @@ export function DeadLettersSkeleton() {
         <span className="mt-3 block h-7 w-52 animate-pulse rounded bg-surface-2" />
         <span className="mt-2 block h-4 w-80 max-w-full animate-pulse rounded bg-surface-2" />
       </header>
+      <AnalyticsSkeleton />
       <div className="overflow-hidden rounded-xl border border-border bg-surface-1">
-        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2">
+        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <span className="h-10 animate-pulse rounded-lg bg-surface-2" />
+          <span className="h-10 animate-pulse rounded-lg bg-surface-2" />
           <span className="h-10 animate-pulse rounded-lg bg-surface-2" />
           <span className="h-10 animate-pulse rounded-lg bg-surface-2" />
         </div>
@@ -82,7 +194,7 @@ function DeadLettersTable({ appId, deadLetters }) {
             <th scope="col" className="px-4 py-3.5">Dead Letter ID</th>
             <th scope="col" className="px-4 py-3.5">Notification ID</th>
             <th scope="col" className="px-4 py-3.5">Channel</th>
-            <th scope="col" className="px-4 py-3.5 text-center">Attempts</th>
+            <th scope="col" className="px-4 py-3.5 text-center">Attempts before DLQ</th>
             <th scope="col" className="px-4 py-3.5">Failure reason</th>
             <th scope="col" className="px-4 py-3.5">Status</th>
             <th scope="col" className="px-4 py-3.5">Created</th>
@@ -156,7 +268,7 @@ function EmptyState() {
   );
 }
 
-export default function DeadLettersPanel({ appId, application, deadLetters, pagination, filters, error }) {
+export default function DeadLettersPanel({ appId, application, deadLetters, analytics, pagination, filters, error, analyticsError }) {
   const location = useLocation();
   const navigate = useNavigate();
   const navigation = useNavigation();
@@ -166,6 +278,11 @@ export default function DeadLettersPanel({ appId, application, deadLetters, pagi
   const isLoading = isNavigating || isRefreshing;
   const totalCount = Number(pagination.totalCount) || 0;
   const totalPages = Math.max(1, Number(pagination.totalPages) || 0);
+  const [searchTerm, setSearchTerm] = useState(filters.search || "");
+
+  useEffect(() => {
+    setSearchTerm(filters.search || "");
+  }, [appId, filters.search]);
 
   function updateFilters(nextFilters) {
     const currentLocation = navigation.location?.pathname === location.pathname
@@ -194,6 +311,10 @@ export default function DeadLettersPanel({ appId, application, deadLetters, pagi
     return `${location.pathname}?${searchParams}`;
   }
 
+  function getDateInputValue(value) {
+    return typeof value === "string" ? value.slice(0, 10) : "";
+  }
+
   return (
     <section className="min-w-0 space-y-6" aria-labelledby="dead-letters-page-title" aria-busy={isLoading}>
       <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -218,8 +339,51 @@ export default function DeadLettersPanel({ appId, application, deadLetters, pagi
         </button>
       </header>
 
+      <AnalyticsSummary
+        analytics={analytics}
+        error={analyticsError}
+        isLoading={isLoading}
+        onRetry={() => revalidator.revalidate()}
+      />
+
       <section className="overflow-hidden rounded-xl border border-border bg-surface-1 shadow-sm shadow-black/10" aria-label="Dead letter filters and results">
-        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 sm:p-5">
+        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
+          <form
+            key={`${appId}:${filters.search || ""}`}
+            className="grid gap-1.5 sm:col-span-2 xl:col-span-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              updateFilters({ search: searchTerm.trim() });
+            }}
+          >
+            <label htmlFor="dead-letter-search" className="text-xs font-medium text-slate-400">
+              Search by DLQ, notification, or event ID
+            </label>
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                <input
+                  id="dead-letter-search"
+                  type="search"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  maxLength={100}
+                  placeholder="Paste an ID to find a record"
+                  disabled={isLoading}
+                  className="h-10 w-full rounded-lg border border-border bg-surface-2 pl-9 pr-3 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/15 disabled:cursor-wait disabled:opacity-60"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-medium text-white transition hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none"
+              >
+                <Search size={14} aria-hidden="true" />
+                Search
+              </button>
+            </div>
+          </form>
+
           <label className="grid gap-1.5 text-xs font-medium text-slate-400">
             Status
             <select
@@ -243,6 +407,26 @@ export default function DeadLettersPanel({ appId, application, deadLetters, pagi
               <option value="">All channels</option>
               {["EMAIL", "SMS", "PUSH", "WEBHOOK"].map((channel) => <option key={channel} value={channel}>{channel}</option>)}
             </select>
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-400">
+            From
+            <input
+              type="date"
+              value={getDateInputValue(filters.from)}
+              onChange={(event) => updateFilters({ from: event.target.value })}
+              disabled={isLoading}
+              className="h-10 min-w-0 rounded-lg border border-border bg-surface-2 px-3 text-sm text-slate-200 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/15 disabled:cursor-wait disabled:opacity-60"
+            />
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-400">
+            To
+            <input
+              type="date"
+              value={getDateInputValue(filters.to)}
+              onChange={(event) => updateFilters({ to: event.target.value })}
+              disabled={isLoading}
+              className="h-10 min-w-0 rounded-lg border border-border bg-surface-2 px-3 text-sm text-slate-200 outline-none transition focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/15 disabled:cursor-wait disabled:opacity-60"
+            />
           </label>
         </div>
 

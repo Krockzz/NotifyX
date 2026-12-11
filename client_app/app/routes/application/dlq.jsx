@@ -12,19 +12,40 @@ function readPositiveInteger(value, fallback) {
   return Number.isInteger(number) && number > 0 ? number : fallback;
 }
 
-function createEmptyResult({ appId, page, pageSize, status, channelType }, error = "") {
+function createEmptyResult(
+  { appId, page, pageSize, status, channelType, search, from, to },
+  error = "",
+  analyticsError = "",
+) {
   return {
     appId,
     deadLetters: [],
+    analytics: null,
     pagination: {
       page,
       limit: pageSize,
       totalCount: 0,
       totalPages: 0,
     },
-    filters: { page, pageSize, status, channelType },
+    filters: { page, pageSize, status, channelType, search, from, to },
     error,
+    analyticsError,
   };
+}
+
+function isAnalyticsResponse(value) {
+  const hasCount = (count) => typeof count === "number" && Number.isInteger(count) && count >= 0;
+  const statuses = ["PENDING", "REPLAYED", "RESOLVED"];
+  const channels = ["EMAIL", "SMS", "PUSH", "WEBHOOK"];
+
+  return Boolean(value)
+    && hasCount(value.totalCount)
+    && statuses.every((status) => hasCount(value.countsByStatus?.[status]))
+    && channels.every((channel) => hasCount(value.countsByChannel?.[channel]))
+    && Number(value.recentEntries?.windowDays) === 7
+    && hasCount(value.recentEntries?.count)
+    && typeof value.recentEntries?.from === "string"
+    && typeof value.recentEntries?.to === "string";
 }
 
 export async function loader({ request, params }) {
@@ -37,7 +58,10 @@ export async function loader({ request, params }) {
   const requestedChannel = searchParams.get("channelType") || "";
   const status = DEAD_LETTER_STATUSES.has(requestedStatus) ? requestedStatus : "";
   const channelType = CHANNEL_TYPES.has(requestedChannel) ? requestedChannel : "";
-  const filters = { appId, page, pageSize, status, channelType };
+  const search = searchParams.get("search") || "";
+  const from = searchParams.get("from") || "";
+  const to = searchParams.get("to") || "";
+  const filters = { appId, page, pageSize, status, channelType, search, from, to };
   const emptyResult = createEmptyResult(filters);
 
   if (!appId) {
@@ -45,7 +69,8 @@ export async function loader({ request, params }) {
   }
 
   if (!API_URI) {
-    return data(createEmptyResult(filters, "The application service is not configured."));
+    const message = "The application service is not configured.";
+    return data(createEmptyResult(filters, message, message));
   }
 
   const apiQuery = new URLSearchParams({
@@ -54,43 +79,69 @@ export async function loader({ request, params }) {
   });
   if (status) apiQuery.set("status", status);
   if (channelType) apiQuery.set("channelType", channelType);
+  if (search) apiQuery.set("search", search);
+  if (from) apiQuery.set("from", from);
+  if (to) apiQuery.set("to", to);
 
-  const apiUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/DLQ/application/${encodeURIComponent(appId)}?${apiQuery}`;
+  const apiBaseUrl = `${API_URI.replace(/\/+$/, "")}/api/v1/DLQ/application/${encodeURIComponent(appId)}`;
+  const listUrl = `${apiBaseUrl}?${apiQuery}`;
+  const analyticsUrl = `${apiBaseUrl}/analytics`;
 
   try {
-    const { response, payload } = await fetchJson(apiUrl, request);
+    const [listResult, analyticsResult] = await Promise.allSettled([
+      fetchJson(listUrl, request),
+      fetchJson(analyticsUrl, request),
+    ]);
 
-    if ([401, 403].includes(response.status)) return redirect("/login");
+    if (request.signal.aborted) throw new Error("The request was aborted.");
 
-    if (!response.ok || payload?.success === false) {
-      return data({
-        ...emptyResult,
-        error: payload?.message || `Could not load dead letters (HTTP ${response.status}).`,
-      });
+    const unauthorized = [listResult, analyticsResult].some((result) => (
+      result.status === "fulfilled" && [401, 403].includes(result.value.response.status)
+    ));
+    if (unauthorized) return redirect("/login");
+
+    const result = { ...emptyResult };
+
+    if (listResult.status === "rejected") {
+      result.error = listResult.reason instanceof Error
+        ? `Unable to load dead letters: ${listResult.reason.message}`
+        : "Unable to connect to the dead-letter service. Try again.";
+    } else {
+      const { response, payload } = listResult.value;
+      if (!response.ok || payload?.success === false) {
+        result.error = payload?.message || `Could not load dead letters (HTTP ${response.status}).`;
+      } else {
+        const responseData = payload?.data;
+        if (!Array.isArray(responseData?.deadLetters) || !responseData?.pagination) {
+          result.error = "The service returned an invalid dead-letter response.";
+        } else {
+          result.deadLetters = responseData.deadLetters;
+          result.pagination = responseData.pagination;
+        }
+      }
     }
 
-    const responseData = payload?.data;
-    if (!Array.isArray(responseData?.deadLetters) || !responseData?.pagination) {
-      return data({
-        ...emptyResult,
-        error: "The service returned an invalid dead-letter response.",
-      });
+    if (analyticsResult.status === "rejected") {
+      result.analyticsError = analyticsResult.reason instanceof Error
+        ? `Unable to load DLQ analytics: ${analyticsResult.reason.message}`
+        : "Unable to connect to DLQ analytics. Try again.";
+    } else {
+      const { response, payload } = analyticsResult.value;
+      if (!response.ok || payload?.success === false) {
+        result.analyticsError = payload?.message || `Could not load DLQ analytics (HTTP ${response.status}).`;
+      } else if (!isAnalyticsResponse(payload?.data)) {
+        result.analyticsError = "The service returned invalid DLQ analytics.";
+      } else {
+        result.analytics = payload.data;
+      }
     }
 
-    return data({
-      ...emptyResult,
-      deadLetters: responseData.deadLetters,
-      pagination: responseData.pagination,
-      error: "",
-    });
+    return data(result);
   } catch (error) {
     if (request.signal.aborted) throw error;
 
     const detail = error instanceof Error ? error.message : "Unknown network error";
-    return data({
-      ...emptyResult,
-      error: `Unable to load dead letters: ${detail}`,
-    });
+    return data(createEmptyResult(filters, `Unable to load dead letters: ${detail}`, `Unable to load DLQ analytics: ${detail}`));
   }
 }
 
@@ -100,16 +151,18 @@ export function HydrateFallback() {
 
 export default function DeadLettersRoute() {
   const { appId, application } = useOutletContext();
-  const { deadLetters, pagination, filters, error } = useLoaderData();
+  const { deadLetters, analytics, pagination, filters, error, analyticsError } = useLoaderData();
 
   return (
     <DeadLettersPanel
       appId={appId}
       application={application}
       deadLetters={deadLetters}
+      analytics={analytics}
       pagination={pagination}
       filters={filters}
       error={error}
+      analyticsError={analyticsError}
     />
   );
 }

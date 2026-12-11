@@ -16,12 +16,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import DeadLetterAuditHistory from "./DeadLetterAuditHistory.jsx";
 import { API_URI } from "../../routes/application/shared.js";
 
 const deadLetterStatusStyles = {
   PENDING: "border-amber-300/20 bg-amber-300/[0.07] text-amber-200",
   REPLAYED: "border-violet-300/20 bg-violet-300/[0.07] text-violet-200",
-  RESOLVED: "border-emerald-300/20 bg-emerald-300/[0.07] text-emerald-200",
+  RESOLVED: "border-border bg-surface-2/60 text-slate-400",
 };
 
 const notificationStatusStyles = {
@@ -118,13 +119,24 @@ function SectionCard({ title, description, action, children, labelledBy }) {
 }
 
 function DeadLetterOverview({ deadLetter }) {
-  const processedLabel = deadLetter.status === "REPLAYED" ? "Replayed at" : "Resolved at";
   const fields = [
     { label: "Channel", value: deadLetter.channelType },
-    { label: "Attempts recorded", value: deadLetter.attemptCount },
+    { label: "Attempts before DLQ", value: deadLetter.attemptCount },
     { label: "Created", value: formatDateTime(deadLetter.created_at) },
-    { label: processedLabel, value: deadLetter.resolved_at ? formatDateTime(deadLetter.resolved_at) : null },
   ];
+
+  if (deadLetter.status === "REPLAYED") {
+    fields.push({
+      label: "Replay initiated at",
+      value: deadLetter.resolved_at ? formatDateTime(deadLetter.resolved_at) : null,
+    });
+  }
+
+  const statusDescription = deadLetter.status === "PENDING"
+    ? "Awaiting replay or resolution."
+    : deadLetter.status === "REPLAYED"
+      ? "Replay was accepted and queued; this does not indicate delivery success."
+      : "";
 
   return (
     <SectionCard title="Dead letter overview" description="Failure information recorded for this queue entry." labelledBy="dead-letter-overview-title">
@@ -140,6 +152,8 @@ function DeadLetterOverview({ deadLetter }) {
         </div>
         <StatusBadge status={deadLetter.status} />
       </div>
+
+      {statusDescription && <p className="text-xs leading-5 text-slate-400">{statusDescription}</p>}
 
       <dl className="grid gap-x-5 gap-y-4 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-4">
         {fields.map((field) => <DetailField key={field.label} {...field} />)}
@@ -271,7 +285,7 @@ function DeliveryAttemptCard({ attempt, isLast }) {
   const markerStyle = statusStyle?.marker || "border-border bg-surface-2 text-slate-400";
 
   return (
-    <li className="relative flex gap-3 sm:gap-4">
+    <li id={`delivery-attempt-${attempt.attemptNumber}`} className="relative flex gap-3 sm:gap-4">
       {!isLast && <span className="absolute bottom-[-18px] left-[17px] top-10 w-px bg-border sm:left-[19px]" aria-hidden="true" />}
       <span className={`relative z-10 grid size-9 shrink-0 place-items-center rounded-full border ${markerStyle}`} aria-hidden="true">
         <AttemptIcon size={15} />
@@ -365,7 +379,7 @@ function DeadLetterErrorState({ appId, error, notFound, isRetrying, onRetry }) {
   );
 }
 
-export default function DeadLetterDetailsPanel({ appId, application, deadLetter, error, notFound, isRetrying, onRetry }) {
+export default function DeadLetterDetailsPanel({ appId, application, deadLetter, auditHistory, error, notFound, isRetrying, onRetry }) {
   const [isReplayDialogOpen, setIsReplayDialogOpen] = useState(false);
   const [isReplaying, setIsReplaying] = useState(false);
   const [replayError, setReplayError] = useState("");
@@ -491,6 +505,12 @@ export default function DeadLetterDetailsPanel({ appId, application, deadLetter,
       <DeadLetterOverview deadLetter={deadLetter} />
       <RelatedNotification appId={appId} notification={notification} />
       <RelatedEvent appId={appId} event={event} eventId={deadLetter.eventId} />
+      <DeadLetterAuditHistory
+        history={auditHistory || { events: [], totalRecords: 0, loadedRecords: 0, error: "", warning: "" }}
+        attempts={notification?.deliveryAttempts}
+        isRetrying={isRetrying}
+        onRetry={onRetry}
+      />
       <DeliveryAttempts attempts={notification?.deliveryAttempts} />
 
       <dialog

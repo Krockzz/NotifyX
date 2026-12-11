@@ -304,11 +304,11 @@ export default function TemplatesPanel({
     <>
       <SectionPanel
         icon={FileText}
-        eyebrow="Messaging"
+        eyebrow="Configuration"
         title="Templates"
         description="Manage the content NotifyX uses when delivering notifications through each channel."
       >
-        <div className="p-5 sm:p-6 lg:p-7">
+        <div className="p-5 sm:p-6">
           {successMessage && (
             <p role="status" className="mb-5 flex items-center gap-2 rounded-lg border border-emerald-300/20 bg-emerald-300/[0.07] px-3.5 py-3 text-sm text-emerald-300">
               <Check size={15} aria-hidden="true" />
