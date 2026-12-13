@@ -1,4 +1,3 @@
-
 <div align="center">
 
 # NotifyX
@@ -19,221 +18,265 @@
 
 ## Overview
 
-NotifyX is a multi-tenant, event-driven **Notification-as-a-Service (NaaS)** platform designed to decouple notification delivery from application business logic.
+NotifyX is a multi-tenant, event-driven **Notification-as-a-Service (NaaS)** platform designed to decouple notification delivery from core application business logic.
 
-It provides centralized infrastructure for managing and delivering notifications across multiple communication channels, while handling asynchronous processing, delivery failures, retries, and lifecycle tracking.
-
-Applications can integrate with NotifyX to trigger notifications through business events without having to build and maintain their own notification delivery infrastructure.
+It provides centralized infrastructure for managing and delivering notifications across multiple communication channels while handling asynchronous processing, delivery failures, retries, stale-work recovery, and lifecycle tracking. Client applications trigger notifications by emitting business events without building or maintaining their own delivery pipeline.
 
 ### Why NotifyX?
 
-Building notification infrastructure independently introduces several engineering challenges:
+Building notification delivery inside every application introduces recurring systems challenges:
 
-- **Tight Coupling:** Notification delivery logic becomes intertwined with core business operations.
-- **Infrastructure Duplication:** Every application needs to implement provider integrations, templates, and delivery mechanisms.
-- **Reliability Challenges:** Handling provider failures, retries, duplicate processing, and worker crashes requires additional infrastructure.
-- **Scalability Constraints:** Synchronous notification processing can increase application latency and limit throughput.
-- **Limited Observability:** Tracking delivery statuses, attempts, and failures across different applications becomes difficult.
+- **Tight Coupling:** Notification logic becomes mixed into core business workflows.
+- **Infrastructure Duplication:** Each service has to reimplement provider integrations, templates, retries, and queue handling.
+- **Reliability Gaps:** Transient provider errors, duplicate deliveries, and worker crashes require careful coordination.
+- **Latency & Scalability Limits:** Synchronous notification calls slow down request paths and limit throughput.
+- **Limited Observability:** Tracking attempts, failures, and delivery states across tenants becomes fragmented.
 
-NotifyX addresses these challenges through a centralized, asynchronous notification processing architecture.
+NotifyX centralizes these concerns into a dedicated, asynchronous processing pipeline.
+
+---
 
 ## Key Features
 
 ### Core Platform
 
-- **Multi-Tenant Architecture** — Shared notification infrastructure with application-level configuration.
-- **Event-Driven Processing** — Asynchronous event processing that separates business operations from notification delivery.
-- **Configurable Notifications** — Event-based notification configuration with customizable templates and delivery channels.
-- **Multi-Channel Delivery** — Dedicated processing for Email, SMS, and Push Notifications.
+- **Multi-Tenant Architecture:** Shared notification infrastructure with application-level configuration and isolation.
+- **Event-Driven Processing:** Asynchronous event pipelines that decouple business operations from delivery.
+- **Configurable Notifications:** Event-based rules with customizable templates and target channels.
+- **Multi-Channel Delivery:** Dedicated processing across Email, SMS, and Push channels.
 
 ### Reliability & Fault Tolerance
 
-- **Transactional Outbox Pattern** — Reliable publishing of persisted downstream notification events to Kafka.
-- **Per-Entity Event Ordering** — Kafka partitioning and entity-based message keys to preserve ordering within a topic.
-- **Delivery Attempt Management** — Atomic claiming and tracking of individual delivery attempts.
-- **Automated Retry Mechanism** — Scheduled retries for transient delivery failures.
-- **Stale Processing Recovery** — Recovery of abandoned outbox records and delivery attempts.
-- **Dead Letter Queue (DLQ)** — Isolation and management of notifications that exhaust retry attempts.
+- **Transactional Outbox Pattern:** Persists outbox records alongside state changes in PostgreSQL for reliable publishing to Kafka.
+- **Per-Entity Event Ordering:** Uses Kafka partitioning and entity-based message keys to preserve ordering.
+- **Delivery Attempt Management:** Tracks individual attempts and uses atomic claiming to prevent concurrent duplicate work.
+- **Automated Retry Mechanism:** Handles transient delivery failures with configurable retry policies and scheduled retries.
+- **Stale Processing Recovery:** Detects and recovers abandoned outbox records and stuck delivery attempts.
+- **Dead Letter Queue (DLQ):** Isolates notifications that exhaust retry limits for inspection and handling.
 
 ### Observability & Management
 
-- **Notification Lifecycle Tracking** — Visibility into notification processing and delivery states.
-- **Audit Logging** — Chronological records of notification lifecycle activities.
-- **Operational Dashboard** — Centralized visibility into events, notifications, delivery attempts, and failures.
+- **Notification Lifecycle Tracking:** Tracks notification processing and delivery states end to end.
+- **Audit Logging:** Maintains a chronological audit trail of lifecycle and delivery events.
+- **Operational Dashboard:** Provides visibility into events, notifications, delivery attempts, and failures.
 
 ---
-
 
 ## System Architecture
 
-NotifyX follows a layered, event-driven architecture designed to separate notification ingestion, persistence, asynchronous processing, and delivery.
-
-The architecture enables client applications to interact with a centralized notification infrastructure while allowing individual components to operate independently.
-
-### High-Level Architecture
-
-The following diagram illustrates the overall architecture of NotifyX and the interaction between its major components.
+NotifyX uses a layered, event-driven architecture that separates ingestion, persistence, messaging, worker processing, and external delivery.
 
 ![NotifyX High-Level Architecture](./images/HLD2.png)
 
-### Architecture Components
+### Architecture Layers
 
 | Layer | Responsibility |
 |---|---|
-| **Client Layer** | Applications that integrate with NotifyX to trigger notifications through business events. |
-| **API / Ingestion Layer** | Handles incoming requests, event validation, configuration resolution, and notification generation. |
-| **Persistence Layer** | Stores application data, events, notification records, delivery attempts, and outbox events. |
-| **Messaging Layer** | Uses Apache Kafka to distribute notification events asynchronously across processing workers. |
-| **Processing Layer** | Handles channel-specific delivery, retry scheduling, failure recovery, and dead-letter processing. |
-| **External Providers** | Integrates with external services to deliver Email, SMS, and Push Notifications. |
+| **Client Layer** | Client applications and dashboards that publish events and inspect notification activity. |
+| **API / Ingestion Layer** | Handles incoming requests, API authentication, event validation, and configuration resolution. |
+| **Persistence Layer** | Stores tenant/application data, raw events, notifications, delivery attempts, outbox records, and DLQ state in PostgreSQL. |
+| **Messaging Layer** | Uses Apache Kafka to route events and channel jobs asynchronously across consumers. |
+| **Processing Layer** | Runs event processors, channel workers, retry scheduling, stale-claim recovery, and DLQ handling. |
+| **External Providers** | Integrates with external Email, SMS, and Push providers to perform final delivery. |
 
 ---
 
-
 ## Core Event Processing Workflow
 
-NotifyX follows an asynchronous, event-driven workflow to process incoming business events and deliver notifications through configured channels.
+1. **Event Ingestion:** Client applications send business events to the NotifyX REST API using API-key authentication.
+2. **Event Persistence & Publishing:** NotifyX validates the payload, stores the event in PostgreSQL, and publishes it to the `naas-events` Kafka topic.
+3. **Event Processing:** An event processor consumes from `naas-events`, resolves application notification rules/channels, and prepares delivery jobs.
+4. **Transactional Notification & Outbox Creation:** Notification records and `OutboxEvent` entries are written together inside a single PostgreSQL transaction.
+5. **Outbox Publishing:** The outbox publisher claims pending outbox records and publishes jobs to the corresponding Kafka channel topics.
+6. **Notification Delivery:** Channel workers consume jobs and send notifications through external providers.
+7. **Lifecycle & Audit Tracking:** Delivery attempts, status updates, retries/DLQ transitions, and audit logs are recorded for observability.
 
-1. **Event Ingestion:** Client applications publish business events through the NotifyX REST API using API-key authentication.
-
-2. **Event Persistence & Publishing:** NotifyX validates the incoming event, persists it in PostgreSQL, and publishes it to the `naas-events` Kafka topic.
-
-3. **Event Processing:** An event processing worker consumes events from Kafka, resolves the application's notification configuration, and determines the required notification channels.
-
-4. **Notification & Outbox Creation:** The worker creates the corresponding notification records and their `OutboxEvent` records within a single database transaction, ensuring both are persisted atomically.
-
-5. **Outbox Publishing:** The outbox publisher retrieves pending records and publishes them to their respective Kafka channel topics.
-
-6. **Notification Delivery:** Dedicated channel workers consume messages and deliver notifications through configured external providers.
-
-7. **Lifecycle Tracking:** NotifyX tracks notification statuses, delivery attempts, and audit records throughout the delivery lifecycle.
+---
 
 ## Technology Stack
-
-NotifyX is built using a backend-focused technology stack designed for asynchronous event processing, persistent data management, and reliable notification delivery.
 
 | Category | Technology | Purpose |
 |---|---|---|
 | Runtime | Node.js | Server-side JavaScript execution |
-| Language | JavaScript (ES Modules) | Application development |
-| Backend Framework | Express.js | REST API development and request handling |
-| Database | PostgreSQL | Persistent storage for events, notifications, and delivery records |
-| ORM | Prisma | Database access, schema management, and transactions |
-| Message Broker | Apache Kafka | Asynchronous event distribution and message processing |
-| Kafka Client | KafkaJS | Kafka producer and consumer integration |
-| Containerization | Docker | Running local infrastructure services |
+| Language | JavaScript (ES Modules) | Application and worker implementation |
+| API Framework | Express.js | REST API endpoints and middleware |
+| Database | PostgreSQL | Relational persistence for events, outbox, notifications, and attempts |
+| ORM | Prisma | Schema management, queries, and database transactions |
+| Message Broker | Apache Kafka | Asynchronous event streaming and topic partitioning |
+| Kafka Client | KafkaJS | Producer and consumer integration |
+| Infrastructure | Docker | Local container orchestration for dependencies |
 
+---
 
 ## Getting Started
 
-Follow these steps to set up and run NotifyX locally.
-
 ### Prerequisites
 
-Ensure the following tools are installed:
+- **Node.js** (v20+ recommended) and **npm**
+- **Docker** and **Docker Compose**
+- **PostgreSQL** instance reachable via `DATABASE_URL`
 
-- Node.js (20 or later recommended)
-- npm
-- Docker and Docker Compose
-- Access to a PostgreSQL database
-
-### 1. Clone the Repository
+### 1. Clone and Install
 
 ```bash
 git clone <YOUR_REPOSITORY_URL>
 cd notification-service
-```
-
-### 2. Install Dependencies
-
-```bash
 npm install
 ```
 
-### 3. Configure Environment Variables
+### 2. Configure Environment Variables
 
-Create a `.env` file in the project root using `.env.example` as a reference.
+Copy `.env.example` to `.env` and fill in your PostgreSQL connection string, auth/API secrets, Kafka broker config, and provider credentials:
 
 ```bash
 cp .env.example .env
 ```
 
-Configure the required database credentials, authentication secrets, Kafka settings, and notification provider credentials.
+> **Note:** Never commit `.env` or real secrets/API keys to version control.
 
-**Note:** Never commit your `.env` file or expose actual credentials in version control.
+### 3. Start Infrastructure
 
-### 4. Start Infrastructure Services
-
-NotifyX uses Apache Kafka for asynchronous event processing.
-
-Start Kafka using Docker Compose:
+Start Apache Kafka with Docker Compose and verify the container status:
 
 ```bash
 docker compose up -d kafka
-```
-
-Verify that the Kafka container is running:
-
-```bash
 docker ps
 ```
 
-### 5. Set Up the Database
+### 4. Initialize the Database
 
-Generate the Prisma Client:
+Generate the Prisma client and apply migrations:
 
 ```bash
 npx prisma generate
-```
-
-Apply the existing database migrations:
-
-```bash
 npx prisma migrate deploy
 ```
 
-Ensure that your PostgreSQL database is accessible through the configured `DATABASE_URL`.
+### 5. Run the Application & Background Workers
 
-### 6. Start NotifyX Services
+Start each process in its own terminal from the project root (verify exact script names in `package.json`):
 
-Run each service in a separate terminal from the project root.
-
-**API Server**
 ```bash
+# API Server
 npm run dev
-```
 
-**Event Consumer**
-```bash
+# Event Consumer / Processor
 npm run consumer
-```
 
-**Notification Workers**
-```bash
+# Outbox Publisher
+npm run Out
+
+# Notification Channel Workers
 npm run Worker
-```
 
-**Worker Recovery**
-```bash
+# Retry Scheduler
+npm run retryScheduler
+
+# Stale Worker Claim Recovery
 npm run WorkerRecovery
 ```
 
-**Retry Scheduler**
-```bash
-npm run retryScheduler
+
+## API Integration
+
+NotifyX exposes a REST API that allows client applications to publish business events without handling notification delivery themselves.
+
+### Authentication
+
+Every request to the event ingestion endpoint must include a valid NotifyX API key in the Authorization header.
+
+```http
+Authorization: Bearer YOUR_NOTIFYX_API_KEY
 ```
 
-**Outbox Publisher**
-```bash
-npm run Out
+API keys are generated through the NotifyX dashboard and are associated with a registered application.
+
+### Publish an Event
+
+Client applications can publish business events using the following endpoint:
+
+| Method | Endpoint |
+|---|---|
+| POST | `/api/v1/events` |
+
+**Request Headers**
+
+```http
+Content-Type: application/json
+Authorization: Bearer YOUR_NOTIFYX_API_KEY
 ```
 
-### 7. Run Tests
+**Request Body**
 
-Execute the configured test suite:
-
-```bash
-npm test
+```json
+{
+  "eventCode": "ORDER_CREATED",
+  "payload": {
+    "orderId": "order_700",
+    "customerId": "user_123",
+    "amount": 2499
+  }
+}
 ```
+
+- `eventCode`: Identifies the registered event type.
+- `payload`: Contains the business data associated with the event.
+
+NotifyX uses the registered event configuration to determine the applicable notification channels and processing rules. The application identifier is derived from the API key.
+
+### Example Integration
+
+Client applications can publish events using standard HTTP requests.
+
+```javascript
+const response = await fetch(
+  "http://localhost:5000/api/v1/events",
+  {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.NOTIFYX_API_KEY}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      eventCode: "ORDER_CREATED",
+      payload: {
+        orderId: "order_700",
+        customerId: "user_123",
+        amount: 2499
+      }
+    })
+  }
+);
+
+const result = await response.json();
+
+console.log(result);
+```
+
+### Response
+
+A successfully accepted event returns HTTP `201 Created`.
+
+```json
+{
+  "statusCode": 201,
+  "data": {
+    // Created event details
+  },
+  "message": "Event created successfully",
+  "success": true
+}
+```
+
+### Error Handling
+
+The API returns appropriate HTTP error responses when authentication or event validation fails.
+
+| Status Code | Description |
+|---|---|
+| `400 Bad Request` | Invalid or missing event payload |
+| `401 Unauthorized` | Missing, invalid, revoked, or expired API key |
+| `403 Forbidden` | Application is inactive |
+| `404 Not Found` | Event type is not registered or active |
 
 
