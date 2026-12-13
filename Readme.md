@@ -88,3 +88,38 @@ The following diagram illustrates the overall architecture of NotifyX and the in
 | **External Providers** | Integrates with external services to deliver Email, SMS, and Push Notifications. |
 
 ---
+
+
+## Core Event Processing Workflow
+
+NotifyX follows an asynchronous, event-driven workflow to process incoming business events and deliver notifications through configured channels.
+
+1. **Event Ingestion:** Client applications publish business events through the NotifyX REST API using API-key authentication.
+
+2. **Event Persistence & Publishing:** NotifyX validates the incoming event, persists it in PostgreSQL, and publishes it to the `naas-events` Kafka topic.
+
+3. **Event Processing:** An event processing worker consumes events from Kafka, resolves the application's notification configuration, and determines the required notification channels.
+
+4. **Notification & Outbox Creation:** The worker creates the corresponding notification records and their `OutboxEvent` records within a single database transaction, ensuring both are persisted atomically.
+
+5. **Outbox Publishing:** The outbox publisher retrieves pending records and publishes them to their respective Kafka channel topics.
+
+6. **Notification Delivery:** Dedicated channel workers consume messages and deliver notifications through configured external providers.
+
+7. **Lifecycle Tracking:** NotifyX tracks notification statuses, delivery attempts, and audit records throughout the delivery lifecycle.
+
+## Technology Stack
+
+NotifyX is built using a backend-focused technology stack designed for asynchronous event processing, persistent data management, and reliable notification delivery.
+
+| Category | Technology | Purpose |
+|---|---|---|
+| Runtime | Node.js | Server-side JavaScript execution |
+| Language | JavaScript (ES Modules) | Application development |
+| Backend Framework | Express.js | REST API development and request handling |
+| Database | PostgreSQL | Persistent storage for events, notifications, and delivery records |
+| ORM | Prisma | Database access, schema management, and transactions |
+| Message Broker | Apache Kafka | Asynchronous event distribution and message processing |
+| Kafka Client | KafkaJS | Kafka producer and consumer integration |
+| Containerization | Docker | Running local infrastructure services |
+
