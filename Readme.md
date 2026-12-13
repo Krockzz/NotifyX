@@ -123,3 +123,117 @@ NotifyX is built using a backend-focused technology stack designed for asynchron
 | Kafka Client | KafkaJS | Kafka producer and consumer integration |
 | Containerization | Docker | Running local infrastructure services |
 
+
+## Getting Started
+
+Follow these steps to set up and run NotifyX locally.
+
+### Prerequisites
+
+Ensure the following tools are installed:
+
+- Node.js (20 or later recommended)
+- npm
+- Docker and Docker Compose
+- Access to a PostgreSQL database
+
+### 1. Clone the Repository
+
+```bash
+git clone <YOUR_REPOSITORY_URL>
+cd notification-service
+```
+
+### 2. Install Dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env` file in the project root using `.env.example` as a reference.
+
+```bash
+cp .env.example .env
+```
+
+Configure the required database credentials, authentication secrets, Kafka settings, and notification provider credentials.
+
+**Note:** Never commit your `.env` file or expose actual credentials in version control.
+
+### 4. Start Infrastructure Services
+
+NotifyX uses Apache Kafka for asynchronous event processing.
+
+Start Kafka using Docker Compose:
+
+```bash
+docker compose up -d kafka
+```
+
+Verify that the Kafka container is running:
+
+```bash
+docker ps
+```
+
+### 5. Set Up the Database
+
+Generate the Prisma Client:
+
+```bash
+npx prisma generate
+```
+
+Apply the existing database migrations:
+
+```bash
+npx prisma migrate deploy
+```
+
+Ensure that your PostgreSQL database is accessible through the configured `DATABASE_URL`.
+
+### 6. Start NotifyX Services
+
+Run each service in a separate terminal from the project root.
+
+**API Server**
+```bash
+npm run dev
+```
+
+**Event Consumer**
+```bash
+npm run consumer
+```
+
+**Notification Workers**
+```bash
+npm run Worker
+```
+
+**Worker Recovery**
+```bash
+npm run WorkerRecovery
+```
+
+**Retry Scheduler**
+```bash
+npm run retryScheduler
+```
+
+**Outbox Publisher**
+```bash
+npm run Out
+```
+
+### 7. Run Tests
+
+Execute the configured test suite:
+
+```bash
+npm test
+```
+
+
