@@ -1,0 +1,25 @@
+
+{
+  "name": "notifyx",
+  "version": "1.0.0",
+  "description": "Official Node.js SDK for integrating with the NotifyX notification infrastructure.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "notifyx",
+    "notifications",
+    "notification-service",
+    "sdk",
+    "event-driven"
+  ],
+  "license": "MIT"
+}
