@@ -9,7 +9,7 @@ import { writeAuditEntry } from "../services/auditLedger.services.js";
 
 
 
-const injestEvent = asyncHandler(async (req, res) => {
+const ingestEvent = asyncHandler(async (req, res) => {
     const { eventCode, payload } = req.body;
 
     if (
@@ -372,7 +372,7 @@ const getEventById = asyncHandler(async (req, res) => {
 });
 
 export {
-    injestEvent,
+    ingestEvent,
     getEvents,
     getEventById,
 };
