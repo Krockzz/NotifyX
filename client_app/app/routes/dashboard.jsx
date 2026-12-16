@@ -198,13 +198,13 @@ export default function Dashboard() {
         <header className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-300/80">Workspace overview</p>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-100">Your applications</h1>
+            <h1 className="workspace-applications-heading text-3xl font-semibold tracking-tight">Your applications</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
               Manage the applications connected to your notification infrastructure.
             </p>
           </div>
           <button
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-medium text-white shadow-md shadow-violet-950/20 transition-all duration-200 hover:bg-violet-500 hover:shadow-lg hover:shadow-violet-950/25 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 motion-reduce:transition-none"
+            className="workspace-create-application-button inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-white active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 motion-reduce:transition-none"
             type="button"
             onClick={openDialog}
           >

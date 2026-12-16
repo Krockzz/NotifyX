@@ -187,7 +187,7 @@ export default function ApplicationCard({ application, onChanged, user }) {
 
   return (
     <>
-      <article className="group relative flex min-h-[228px] min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface-1 p-4 shadow-sm shadow-black/10 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300/30 hover:shadow-lg hover:shadow-violet-950/10 sm:p-5 motion-reduce:transition-none">
+      <article className="workspace-application-card group relative flex min-h-[228px] min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface-1 p-4 shadow-sm shadow-black/10 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300/30 hover:shadow-lg hover:shadow-violet-950/10 sm:p-5 motion-reduce:transition-none">
         <div className="flex min-w-0 items-start justify-between gap-3 pr-9">
           <Link
             to={`/dashboard/${encodeURIComponent(appId)}`}
@@ -195,7 +195,7 @@ export default function ApplicationCard({ application, onChanged, user }) {
             aria-label={`Open ${application.appName}`}
             className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-slate-300 transition-colors group-hover:text-violet-200" aria-hidden="true">
+            <span className="workspace-application-icon grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-slate-300 transition-colors group-hover:text-violet-200" aria-hidden="true">
               <Box size={19} strokeWidth={1.8} />
             </span>
             <span className="grid min-w-0 gap-1.5">
@@ -209,9 +209,9 @@ export default function ApplicationCard({ application, onChanged, user }) {
           </Link>
         </div>
 
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-bg-base/70 px-3 py-2">
+        <div className="workspace-application-id flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-bg-base/70 px-3 py-2">
           <code className="min-w-0 truncate font-mono text-[11px] text-slate-400" title={String(appId)}>{String(appId)}</code>
-          <button type="button" onClick={copyApplicationId} aria-label={copiedId ? "Application ID copied" : "Copy application ID"} title={copiedId ? "Copied" : "Copy ID"} className="shrink-0 rounded-md px-2 py-1 text-[10px] font-medium text-slate-500 transition hover:bg-violet-500/10 hover:text-violet-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400">
+          <button type="button" onClick={copyApplicationId} aria-label={copiedId ? "Application ID copied" : "Copy application ID"} title={copiedId ? "Copied" : "Copy ID"} className="workspace-application-copy-id shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400">
             {copiedId ? "Copied" : "Copy ID"}
           </button>
         </div>
