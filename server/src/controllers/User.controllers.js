@@ -8,7 +8,8 @@ import { isPasswordCorrect } from "../utils/BasicFuntions.js";
 import { createOTP } from "../services/otp.service.js";
 import { sendVerificationOTP } from "../services/authEmail.service.js";
 import { verifyOTP } from "../services/otp.service.js";
-import { sendWelcomeEmail } from "../services/authEmail.service.js";
+import { sendWelcomeEmail, sendLoginSuccessEmail } from "../services/authEmail.service.js";
+
 
 
 const GenerateAccessRefreshTokens = async (User) => {
@@ -218,88 +219,189 @@ const VerifyEmail = asyncHandler(async (req, res) => {
 });
 
 
+const ResendOTP = asyncHandler(async (req, res) => {
 
+    const { userId } = req.body;
 
-const LoginUser = asyncHandler(async (req , res) => {
-
-    const {email , password} = req.body
-
-    if(!(email || password)){
+    if (!userId) {
         throw new ApiError(
             400,
-            "Both fields are required!"
-        )
+            "User ID is required"
+        );
     }
 
     const user = await prisma.user.findUnique({
-
-
-        where : {
-            email : email
+        where: {
+            id: userId
+        },
+        select: {
+            id: true,
+            UserName: true,
+            email: true,
+            isEmailVerified: true
         }
     });
 
-
-    if(!user){
+    if (!user) {
         throw new ApiError(
-            400 , 
-            "Unauthorized User"
-        )
+            404,
+            "User not found"
+        );
     }
 
-    const isPasswordValid = isPasswordCorrect(password , user.password)
-
-    if(!isPasswordValid){
+    if (user.isEmailVerified) {
         throw new ApiError(
-
-            400 , 
-            "Wrong password"
-        )
+            400,
+            "Email is already verified"
+        );
     }
 
 
-     const {accessToken, refreshTokens} = await GenerateAccessRefreshTokens(user)
+    const otp = await createOTP(user.id);
 
-       const loggedInUser = await prisma.user.findUnique({
 
-        where: {
-            id : user.id
-        }
-        , 
-            select : {
-                UserName : true,
-                email : true
-            }
-        
-       })
+    try {
 
-        const options =  {
-       httpOnly: true,
-       secure: true,
-       sameSite: "None",
-       path: "/",
+        await sendVerificationOTP({
+            email: user.email,
+            UserName: user.UserName,
+            otp
+        });
 
-       }
+    } catch (error) {
 
-        return res
-       .status(200)
-       .cookie("accessToken" , accessToken, options)
-       .cookie("refreshTokens" , refreshTokens , options)
-       .json(
+        console.error(
+            "Resending verification OTP failed:",
+            error.message
+        );
+
+        throw new ApiError(
+            502,
+            "Unable to send verification email. Please try again later."
+        );
+    }
+
+    return res.status(200).json(
         new ApiResponse(
-            200 ,
+            200,
             {
-            user: loggedInUser , accessToken , refreshTokens
-            }, 
-
-            "User logged in successfully"
+                userId: user.id,
+                email: user.email
+            },
+            "A new verification OTP has been sent"
         )
-       )
+    );
+});
 
-    
+
+const LoginUser = asyncHandler(async (req, res) => {
+
+    const { email, password } = req.body;
+
+    // 1. Validate input
+    if (!email || !password) {
+        throw new ApiError(
+            400,
+            "Both fields are required!"
+        );
+    }
+
+    // 2. Find user
+    const user = await prisma.user.findUnique({
+        where: {
+            email
+        }
+    });
+
+    if (!user) {
+        throw new ApiError(
+            400,
+            "Unauthorized User"
+        );
+    }
+
+    // 3. Verify password
+    const isPasswordValid = await isPasswordCorrect(
+        password,
+        user.password
+    );
+
+    if (!isPasswordValid) {
+        throw new ApiError(
+            400,
+            "Wrong password"
+        );
+    }
+
+    // 4. Check email verification
+    if (!user.isEmailVerified) {
+        throw new ApiError(
+            403,
+            "Please verify your email before logging in."
+        );
+    }
+
+    // 5. Generate tokens
+    const { accessToken, RefreshToken } =
+        await GenerateAccessRefreshTokens(user);
+
+    // 6. Fetch logged-in user
+    const loggedInUser = await prisma.user.findUnique({
+        where: {
+            id: user.id
+        },
+        select: {
+            UserName: true,
+            email: true
+        }
+    });
+
+    // 7. Send login-success email
+    // Email failure should not prevent a successful login.
+    try {
+
+        await sendLoginSuccessEmail({
+            email: user.email,
+            UserName: user.UserName
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Login notification email failed:",
+            error.message
+        );
+    }
+
+    // 8. Set cookies
+    const options = {
+        httpOnly: true,
+        secure: true,
+        sameSite: "None",
+        path: "/"
+    };
+
+    // 9. Return response
+    return res
+        .status(200)
+        .cookie("accessToken", accessToken, options)
+        .cookie("refreshTokens", RefreshToken, options)
+        .json(
+            new ApiResponse(
+                200,
+                {
+                    user: loggedInUser,
+                    accessToken,
+                    refreshTokens: RefreshToken
+                },
+                "User logged in successfully"
+            )
+        );
+});
 
 
-})
+
+
 
 const logoutUser = asyncHandler(async (req, res) => {
 
@@ -351,5 +453,6 @@ export {
     RegisterUser,
     VerifyEmail,
     LoginUser,
-    logoutUser
+    logoutUser,
+    ResendOTP
 }
