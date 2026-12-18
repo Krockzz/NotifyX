@@ -5,6 +5,11 @@ import {asyncHandler} from "../utils/asyncHandler.js"
 import { GenerateAccessToken, hashPassword } from "../utils/BasicFuntions.js";
 import { GenerateRefreshToken } from "../utils/BasicFuntions.js";
 import { isPasswordCorrect } from "../utils/BasicFuntions.js";
+import { createOTP } from "../services/otp.service.js";
+import { sendVerificationOTP } from "../services/authEmail.service.js";
+import { verifyOTP } from "../services/otp.service.js";
+import { sendWelcomeEmail } from "../services/authEmail.service.js";
+
 
 const GenerateAccessRefreshTokens = async (User) => {
 
@@ -53,7 +58,6 @@ const RegisterUser = asyncHandler(async (req, res) => {
 
     const { UserName, email, password } = req.body;
 
-    
     if (
         [UserName, email, password]
             .some(field => !field?.trim())
@@ -64,12 +68,11 @@ const RegisterUser = asyncHandler(async (req, res) => {
         );
     }
 
-  
     const existedUser = await prisma.user.findFirst({
         where: {
             OR: [
-                { UserName: UserName },
-                { email: email }
+                { UserName },
+                { email }
             ]
         }
     });
@@ -81,22 +84,14 @@ const RegisterUser = asyncHandler(async (req, res) => {
         );
     }
 
-    
     const hashedPassword = await hashPassword(password);
 
-   
     const user = await prisma.user.create({
         data: {
             UserName,
             email,
-            password: hashedPassword
-        }
-    });
-
-    
-    const createdUser = await prisma.user.findUnique({
-        where: {
-            id: user.id
+            password: hashedPassword,
+            isEmailVerified: false
         },
         select: {
             id: true,
@@ -105,21 +100,123 @@ const RegisterUser = asyncHandler(async (req, res) => {
         }
     });
 
-    if (!createdUser) {
+    const otp = await createOTP(user.id);
+
+    try {
+
+        await sendVerificationOTP({
+            email: user.email,
+            UserName: user.UserName,
+            otp
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Verification email failed:",
+            error.message
+        );
+
         throw new ApiError(
-            400,
-            "Something went wrong while registering the user"
+            502,
+            "Account created, but verification email could not be sent. Please try again later."
         );
     }
+
 
     return res.status(201).json(
         new ApiResponse(
             201,
-            createdUser,
-            "User Registered Successfully"
+            {
+                userId: user.id,
+                email: user.email,
+                isEmailVerified: false
+            },
+            "Verification OTP sent to your email"
         )
     );
 });
+
+
+
+const VerifyEmail = asyncHandler(async (req, res) => {
+
+    const { userId, otp } = req.body;
+
+    if (!userId || !otp) {
+        throw new ApiError(
+            400,
+            "User ID and OTP are required"
+        );
+    }
+
+    if (!/^\d{6}$/.test(String(otp))) {
+        throw new ApiError(
+            400,
+            "OTP must be a valid 6-digit code"
+        );
+    }
+
+  
+    const user = await prisma.user.findUnique({
+        where: {
+            id: userId
+        },
+        select: {
+            id: true,
+            UserName: true,
+            email: true,
+            isEmailVerified: true
+        }
+    });
+
+    if (!user) {
+        throw new ApiError(
+            404,
+            "User not found"
+        );
+    }
+
+    if (user.isEmailVerified) {
+        throw new ApiError(
+            400,
+            "Email is already verified"
+        );
+    }
+
+    
+    await verifyOTP(userId, String(otp));
+
+ 
+    try {
+
+        await sendWelcomeEmail({
+            email: user.email,
+            UserName: user.UserName
+        });
+
+    } catch (error) {
+
+  
+        console.error(
+            "Welcome email failed:",
+            error.message
+        );
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                userId: user.id,
+                email: user.email,
+                isEmailVerified: true
+            },
+            "Email verified successfully"
+        )
+    );
+});
+
 
 
 
@@ -252,6 +349,7 @@ const logoutUser = asyncHandler(async (req, res) => {
 
 export {
     RegisterUser,
+    VerifyEmail,
     LoginUser,
     logoutUser
 }

@@ -196,3 +196,33 @@ test("HttpClient rejects circular request bodies", async () => {
   );
 });
 
+
+
+test("HttpClient rejects BigInt request bodies", async () => {
+  const client = new HttpClient({
+    apiKey: "test-api-key",
+    baseURL: "http://localhost:5000/api/v1",
+  });
+
+  await assert.rejects(
+    client.post("/events", {
+      eventCode: "ORDER_CREATED",
+      payload: {
+        orderId: 700n,
+      },
+    }),
+    (error) => {
+      assert.equal(error.name, "NotifyXError");
+      assert.equal(error.code, "INVALID_REQUEST_BODY");
+      assert.equal(
+        error.message,
+        "Unable to serialize the request body."
+      );
+      assert.ok(error.cause);
+
+      return true;
+    }
+  );
+});
+
+

@@ -1,44 +1,45 @@
-import dotenv from "dotenv";
 
-import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+import { Resend } from "resend";
 
 dotenv.config();
 
-const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS
-    }
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const sendEmail = async ({
     to,
     subject,
-    body
+    body,
+    html
 }) => {
     try {
 
-        //   console.log(process.env.SMTP_FROM_TESTING)
-        
-        const info = await transporter.sendMail({
-            from: process.env.SMTP_FROM,
-            to,
+         if (!process.env.RESEND_API_KEY) {
+    throw new Error("RESEND_API_KEY is missing");
+}
+
+if (!process.env.EMAIL_FROM) {
+    throw new Error("EMAIL_FROM is missing");
+}
+
+        const { data, error } = await resend.emails.send({
+            from: process.env.EMAIL_FROM,
+            to: Array.isArray(to) ? to : [to],
             subject,
-            text: body
+            text: body,
+            html
         });
 
-        console.log("Email sent:", info.messageId);
+        if (error) {
+            throw new Error(error.message);
+        }
 
-        return info;
-        
-     /*
-      const error = new Error("Something went wrong");
+        console.log("Email sent:", data.id);
 
-      throw error;
-      */
+        return data;
+
     } catch (error) {
+
         console.error(
             "Email sending failed:",
             error.message
@@ -47,8 +48,6 @@ const sendEmail = async ({
         throw error;
     }
 };
-
-
 
 export {
     sendEmail
