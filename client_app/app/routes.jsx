@@ -4,6 +4,8 @@ export default [
   index("routes/home.jsx"),
   route("/signup", "routes/signup.jsx"),
   route("/login", "routes/login.jsx"),
+    route("/verify-email", "routes/verify-email.jsx"),
+  // route("/verification-preview", "routes/verification-preview.jsx"),
   route("/dashboard", "routes/dashboard.jsx"),
   route("dashboard/:appId", "routes/application/layout.jsx", [
     index("routes/application/overview.jsx"),

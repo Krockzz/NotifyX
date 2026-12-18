@@ -27,80 +27,76 @@ export function meta() {
   ];
 }
 
+
 const API_URI = import.meta.env.VITE_API_URL;
-console.log("API Destination URI:", API_URI);
+
 
 export async function action({ request }) {
   const info = await request.formData();
-  // Ensure these match the 'name' attributes on the native HTML inputs inside <SignupForm />
+
   const UserName = info.get("UserName");
   const email = info.get("email");
   const password = info.get("password");
 
   if (!UserName || !email || !password) {
-    return data({ error: "Please provide all the fields" }, { status: 400 });
+    return data(
+      { error: "Please provide all the fields" },
+      { status: 400 }
+    );
   }
 
   if (password.length < 6) {
-    return data({ error: "Password should be at least 6 characters" }, { status: 400 });
+    return data(
+      { error: "Password should be at least 6 characters" },
+      { status: 400 }
+    );
   }
 
   try {
-    const registerRes = await fetch(`${API_URI}/api/v1/users/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ UserName, email, password }),
-    });
+    const registerRes = await fetch(
+      `${API_URI}/api/v1/users/register`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ UserName, email, password }),
+      }
+    );
 
-    // Safeguard against HTML error pages (Unexpected token '<')
+    const contentType = registerRes.headers.get("content-type");
+
+    const registerData = contentType?.includes("application/json")
+      ? await registerRes.json()
+      : null;
+
     if (!registerRes.ok) {
-      const contentType = registerRes.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        const errorData = await registerRes.json();
-        return data({
-          error: errorData.message || "Registration Failed",
+      return data(
+        {
+          error: registerData?.message || "Registration Failed",
           statusCode: registerRes.status,
-        }, { status: registerRes.status });
-      } else {
-        return data({
-          error: `Server endpoint not found (${registerRes.status}). Verify your registration backend route configuration.`,
-          statusCode: registerRes.status,
-        }, { status: registerRes.status });
-      }
+        },
+        { status: registerRes.status }
+      );
     }
 
-    const loginRes = await fetch(`${API_URI}/api/v1/users/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password }),
-    });
+    const userId = registerData?.data?.userId;
+    const registeredEmail = registerData?.data?.email;
 
-    if (!loginRes.ok) {
-      const contentType = loginRes.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        const loginError = await loginRes.json();
-        return data({
-          error: loginError.message || "Login after registration failed",
-          statusCode: loginRes.status,
-        }, { status: loginRes.status });
-      } else {
-        return data({
-          error: `Login fallback endpoint error (${loginRes.status}). Account created but session generation failed.`,
-          statusCode: loginRes.status,
-        }, { status: loginRes.status });
-      }
+    if (!userId || !registeredEmail) {
+      return data(
+        { error: "Invalid registration response from server." },
+        { status: 502 }
+      );
     }
 
-    const headers = new Headers();
-    const cookies = typeof loginRes.headers.getSetCookie === "function"
-      ? loginRes.headers.getSetCookie()
-      : [loginRes.headers.get("Set-Cookie")].filter(Boolean);
-    for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+    return redirect(
+      `/verify-email?userId=${encodeURIComponent(userId)}&email=${encodeURIComponent(registeredEmail)}`
+    );
 
-    return redirect("/dashboard", { headers });
   } catch (error) {
     console.error("REGISTRATION ERROR:", error);
+
     return data(
       {
         error: "Network error. Could not connect to the backend server.",
@@ -110,6 +106,7 @@ export async function action({ request }) {
     );
   }
 }
+
 
 export default function Signup() {
   const actionData = useActionData();
