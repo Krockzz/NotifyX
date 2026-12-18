@@ -50,16 +50,31 @@ generator client {
 
 
 model User {
-  id            String   @id @default(uuid())
-  UserName      String   @db.VarChar(50)
-  email         String   @unique @db.VarChar(255)
-  password      String   @db.VarChar(255)
-  refreshTokens String?  @db.VarChar(200)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  id              String   @id @default(uuid())
+  UserName        String   @db.VarChar(50)
+  email           String   @unique @db.VarChar(255)
+  password        String   @db.VarChar(255)
+  isEmailVerified Boolean  @default(false)
+  refreshTokens   String?  @db.VarChar(200)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   applications Application[]
+  emailOTP     EmailVerificationOTP?
 }
+
+model EmailVerificationOTP {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  otpHash    String
+  expiresAt  DateTime
+  attempts   Int      @default(0)
+  lastSentAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 
 
 model Application {
