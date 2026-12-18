@@ -8,10 +8,9 @@
     "consumer": "nodemon src/kafka/startConsumer.js",
     "Worker": "nodemon src/kafka/startGenericConsumer.js",
     "WorkerRecovery": "nodemon src/WorkerRecovery/WorkerRecoveryStartup.js",
-    "retryScheduler" : "nodemon src/Retry/startretryScheduler.js",
-    "Out" : "nodemon src/OutBox/startOutBoxPublisher.js",
+    "retryScheduler": "nodemon src/Retry/startretryScheduler.js",
+    "Out": "nodemon src/OutBox/startOutBoxPublisher.js",
     "test": "node --test src/test/overviewAnalytics.test.js src/test/dlq.test.js"
-
   },
   "keywords": [],
   "author": "",
@@ -26,7 +25,8 @@
     "jsonwebtoken": "^9.0.3",
     "kafkajs": "^2.2.4",
     "nodemailer": "^9.1.1",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "resend": "^6.49.0"
   },
   "devDependencies": {
     "prisma": "^6.19.3"
