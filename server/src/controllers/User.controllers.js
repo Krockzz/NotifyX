@@ -55,10 +55,12 @@ catch(err){
 
 }
 
+
 const RegisterUser = asyncHandler(async (req, res) => {
 
     const { UserName, email, password } = req.body;
 
+  
     if (
         [UserName, email, password]
             .some(field => !field?.trim())
@@ -69,23 +71,74 @@ const RegisterUser = asyncHandler(async (req, res) => {
         );
     }
 
-    const existedUser = await prisma.user.findFirst({
+    const existingEmail = await prisma.user.findUnique({
         where: {
-            OR: [
-                { UserName },
-                { email }
-            ]
+            email
         }
     });
 
-    if (existedUser) {
+    if (existingEmail) {
+
+        if (existingEmail.isEmailVerified) {
+            throw new ApiError(
+                409,
+                "An account with this email already exists. Please login."
+            );
+        }
+
+        const otp = await createOTP(existingEmail.id);
+
+        try {
+
+            await sendVerificationOTP({
+                email: existingEmail.email,
+                UserName: existingEmail.UserName,
+                otp
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Verification email failed:",
+                error.message
+            );
+
+            throw new ApiError(
+                502,
+                "Your account already exists but verification email could not be sent. Please try again later."
+            );
+        }
+
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                {
+                    userId: existingEmail.id,
+                    email: existingEmail.email,
+                    isEmailVerified: false,
+                    nextStep: "VERIFY_EMAIL"
+                },
+                "Account already exists but is not verified. A verification OTP has been sent."
+            )
+        );
+    }
+
+  
+    const existingUsername = await prisma.user.findUnique({
+        where: {
+            UserName
+        }
+    });
+
+    if (existingUsername) {
         throw new ApiError(
-            400,
-            "User with this username or email already exists!"
+            409,
+            "Username already exists. Please choose another username."
         );
     }
 
     const hashedPassword = await hashPassword(password);
+
 
     const user = await prisma.user.create({
         data: {
@@ -102,6 +155,7 @@ const RegisterUser = asyncHandler(async (req, res) => {
     });
 
     const otp = await createOTP(user.id);
+
 
     try {
 
@@ -124,19 +178,21 @@ const RegisterUser = asyncHandler(async (req, res) => {
         );
     }
 
-
     return res.status(201).json(
         new ApiResponse(
             201,
             {
                 userId: user.id,
                 email: user.email,
-                isEmailVerified: false
+                isEmailVerified: false,
+                nextStep: "VERIFY_EMAIL"
             },
             "Verification OTP sent to your email"
         )
     );
 });
+
+
 
 
 
@@ -294,11 +350,12 @@ const ResendOTP = asyncHandler(async (req, res) => {
 });
 
 
+
 const LoginUser = asyncHandler(async (req, res) => {
 
     const { email, password } = req.body;
 
-    // 1. Validate input
+
     if (!email || !password) {
         throw new ApiError(
             400,
@@ -306,7 +363,6 @@ const LoginUser = asyncHandler(async (req, res) => {
         );
     }
 
-    // 2. Find user
     const user = await prisma.user.findUnique({
         where: {
             email
@@ -320,7 +376,6 @@ const LoginUser = asyncHandler(async (req, res) => {
         );
     }
 
-    // 3. Verify password
     const isPasswordValid = await isPasswordCorrect(
         password,
         user.password
@@ -333,19 +388,25 @@ const LoginUser = asyncHandler(async (req, res) => {
         );
     }
 
-    // 4. Check email verification
     if (!user.isEmailVerified) {
-        throw new ApiError(
-            403,
-            "Please verify your email before logging in."
+
+        return res.status(403).json(
+            new ApiResponse(
+                403,
+                {
+                    userId: user.id,
+                    email: user.email,
+                    isEmailVerified: false,
+                    nextStep: "VERIFY_EMAIL"
+                },
+                "Please verify your email before logging in."
+            )
         );
     }
 
-    // 5. Generate tokens
     const { accessToken, RefreshToken } =
         await GenerateAccessRefreshTokens(user);
 
-    // 6. Fetch logged-in user
     const loggedInUser = await prisma.user.findUnique({
         where: {
             id: user.id
@@ -356,8 +417,6 @@ const LoginUser = asyncHandler(async (req, res) => {
         }
     });
 
-    // 7. Send login-success email
-    // Email failure should not prevent a successful login.
     try {
 
         await sendLoginSuccessEmail({
@@ -373,7 +432,7 @@ const LoginUser = asyncHandler(async (req, res) => {
         );
     }
 
-    // 8. Set cookies
+  
     const options = {
         httpOnly: true,
         secure: true,
@@ -381,7 +440,6 @@ const LoginUser = asyncHandler(async (req, res) => {
         path: "/"
     };
 
-    // 9. Return response
     return res
         .status(200)
         .cookie("accessToken", accessToken, options)
@@ -398,6 +456,7 @@ const LoginUser = asyncHandler(async (req, res) => {
             )
         );
 });
+
 
 
 
