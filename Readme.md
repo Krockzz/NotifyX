@@ -91,7 +91,7 @@ The workflow separates event ingestion from notification delivery, allowing the 
 ### Event Processing Lifecycle
 
 The following diagram illustrates how an event travels through NotifyX, from initial ingestion to notification delivery.
-![NotifyX Event Processing Workflow](./images/workflow.svg)
+![NotifyX Event Processing Workflow](./images/workflow2.png)
 
 ### Processing Steps
 
