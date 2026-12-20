@@ -81,15 +81,35 @@ NotifyX uses a layered, event-driven architecture that separates ingestion, pers
 
 ---
 
+
 ## Core Event Processing Workflow
 
-1. **Event Ingestion:** Client applications send business events to the NotifyX REST API using API-key authentication.
-2. **Event Persistence & Publishing:** NotifyX validates the payload, stores the event in PostgreSQL, and publishes it to the `naas-events` Kafka topic.
-3. **Event Processing:** An event processor consumes from `naas-events`, resolves application notification rules/channels, and prepares delivery jobs.
-4. **Transactional Notification & Outbox Creation:** Notification records and `OutboxEvent` entries are written together inside a single PostgreSQL transaction.
-5. **Outbox Publishing:** The outbox publisher claims pending outbox records and publishes jobs to the corresponding Kafka channel topics.
-6. **Notification Delivery:** Channel workers consume jobs and send notifications through external providers.
-7. **Lifecycle & Audit Tracking:** Delivery attempts, status updates, retries/DLQ transitions, and audit logs are recorded for observability.
+NotifyX follows an asynchronous, event-driven processing model that transforms incoming business events into channel-specific notifications.
+
+The workflow separates event ingestion from notification delivery, allowing the platform to process notification workloads independently while maintaining reliable event processing and delivery tracking.
+
+### Event Processing Lifecycle
+
+The following diagram illustrates how an event travels through NotifyX, from initial ingestion to notification delivery.
+![NotifyX Event Processing Workflow](./images/workflow.svg)
+
+### Processing Steps
+
+1. **Event Ingestion:** Client applications submit business events through the NotifyX API.
+
+2. **Event Persistence:** Incoming events are validated and persisted in PostgreSQL before being published to Kafka.
+
+3. **Event Processing:** The Event Process Worker consumes events from the `naas-events` topic and generates the corresponding notification records.
+
+4. **Outbox Creation:** Notification delivery events are persisted as Outbox records alongside their corresponding notification records.
+
+5. **Channel Publishing:** The Outbox Publisher publishes pending Outbox records to the appropriate Kafka channel topics.
+
+6. **Channel Processing:** Dedicated Email, SMS, and Push workers consume messages from their respective topics and handle notification delivery through external providers.
+
+7. **Delivery Tracking:** Notification statuses, delivery attempts, and audit records are updated throughout the processing lifecycle.
+
+---
 
 ---
 
