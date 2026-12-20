@@ -300,3 +300,53 @@ The API returns appropriate HTTP error responses when authentication or event va
 | `404 Not Found` | Event type is not registered or active |
 
 
+
+---
+
+## SDK Integration
+
+NotifyX provides an official Node.js SDK that enables applications to integrate with the platform and publish business events through a simple, developer-friendly interface.
+
+The SDK abstracts the underlying HTTP requests and API key authentication, allowing developers to focus on publishing application events rather than managing notification infrastructure.
+
+### Example
+
+```bash
+npm install @bitsage03/notifyx
+```
+
+```javascript
+import { NotifyX } from "@bitsage03/notifyx";
+
+const notifyx = new NotifyX({
+  apiKey: process.env.NOTIFYX_API_KEY,
+});
+
+await notifyx.publishEvent({
+  eventCode: "ORDER_CREATED",
+  payload: {
+    orderId: "order_700",
+    amount: 3499,
+    currency: "INR",
+  },
+});
+```
+
+Once an event is accepted, NotifyX takes care of the subsequent event-processing and notification-delivery workflow.
+
+### SDK Capabilities
+
+- **Simple Event Publishing:** Publish application events using `publishEvent()`.
+- **Automatic Authentication:** Handles API key authentication through Bearer tokens.
+- **Configurable API Endpoint:** Supports custom NotifyX API base URLs.
+- **Structured Error Handling:** Provides `NotifyXError` for handling API, validation, and network errors.
+- **Lightweight Integration:** Uses the native Node.js Fetch API without additional runtime dependencies.
+
+For complete installation instructions, configuration options, API reference, and usage examples, visit the official SDK repository:
+
+**[NotifyX Node.js SDK](https://github.com/Krockzz/notifyx-node)**
+
+---
+
+
+
