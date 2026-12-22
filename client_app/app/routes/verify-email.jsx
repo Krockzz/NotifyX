@@ -1,8 +1,26 @@
+
 import { useEffect, useRef, useState } from "react";
 
-import {  MailCheck,  ArrowLeft,  Loader2,CheckCircle2, AlertCircle, RefreshCw, Eye, EyeOff } from "lucide-react";
+import {
+  MailCheck,
+  ArrowLeft,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 
-import { Link,  Form,data, redirect, useActionData,  useNavigation,useSearchParams} from "react-router";
+import {
+  Link,
+  Form,
+  data,
+  redirect,
+  useActionData,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 
 import Brand from "../components/landing/Brand.jsx";
 
@@ -69,6 +87,7 @@ export async function action({ request }) {
               resendData.message ||
               "Unable to resend verification code.",
             intent: "resend",
+            statusCode: resendRes.status,
           },
           { status: resendRes.status }
         );
@@ -124,7 +143,6 @@ export async function action({ request }) {
       );
     }
 
-
     const loginRes = await fetch(
       `${API_URI}/api/v1/users/login`,
       {
@@ -153,6 +171,7 @@ export async function action({ request }) {
       );
     }
 
+   
     const headers = new Headers();
 
     const cookies =
@@ -165,7 +184,6 @@ export async function action({ request }) {
     }
 
     return redirect("/dashboard", { headers });
-
   } catch (error) {
     console.error("EMAIL VERIFICATION ERROR:", error);
 
@@ -183,11 +201,13 @@ export default function VerifyEmail() {
 
   const userId = searchParams.get("userId");
   const email = searchParams.get("email");
+  const source = searchParams.get("source");
 
   const actionData = useActionData();
   const navigation = useNavigation();
 
   const inputRefs = useRef([]);
+  const autoSendStarted = useRef(false);
 
   const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(""));
   const [password, setPassword] = useState("");
@@ -196,6 +216,8 @@ export default function VerifyEmail() {
   const [resendTimer, setResendTimer] = useState(
     RESEND_COOLDOWN
   );
+
+  const [autoSendMessage, setAutoSendMessage] = useState(null);
 
   const isSubmitting = navigation.state === "submitting";
 
@@ -209,15 +231,13 @@ export default function VerifyEmail() {
 
   const otpCode = otp.join("");
 
-  const isOtpComplete =
-    otp.every((digit) => /^\d$/.test(digit));
+  const isOtpComplete = otp.every((digit) => /^\d$/.test(digit));
 
   const emailInitial =
     email?.trim().charAt(0).toUpperCase() || "?";
 
   const error = actionData?.error;
 
-  // Countdown timer.
   useEffect(() => {
     if (resendTimer <= 0) return;
 
@@ -230,7 +250,88 @@ export default function VerifyEmail() {
     return () => window.clearTimeout(timer);
   }, [resendTimer]);
 
-  // Restart timer after successful resend.
+  // Automatically request an OTP when arriving from login.
+  useEffect(() => {
+    if (
+      source !== "login" ||
+      !userId ||
+      !email ||
+      autoSendStarted.current
+    ) {
+      return;
+    }
+
+    autoSendStarted.current = true;
+
+    let cancelled = false;
+
+    const sendOTP = async () => {
+      if (!API_URI) {
+        setAutoSendMessage({
+          type: "error",
+          text: "Backend API URL is not configured.",
+        });
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `${API_URI}/api/v1/users/resend-otp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ userId }),
+          }
+        );
+
+        const result = await readResponse(response);
+
+        if (cancelled) return;
+
+        if (response.ok) {
+          setResendTimer(RESEND_COOLDOWN);
+
+          setAutoSendMessage({
+            type: "success",
+            text: "A verification code has been sent to your email.",
+          });
+        } else if (response.status === 429) {
+          setAutoSendMessage({
+            type: "info",
+            text:
+              result.message ||
+              "A verification code was recently sent. Please check your inbox.",
+          });
+        } else {
+          setAutoSendMessage({
+            type: "error",
+            text:
+              result.message ||
+              "Unable to send the verification code. Please try again.",
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error("AUTOMATIC OTP ERROR:", error);
+
+          setAutoSendMessage({
+            type: "error",
+            text: "Unable to connect to the server. Please try again.",
+          });
+        }
+      }
+    };
+
+    sendOTP();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [source, userId, email]);
+
+  // Restart timer after successful manual resend.
   useEffect(() => {
     if (actionData?.resendSuccess) {
       setResendTimer(RESEND_COOLDOWN);
@@ -240,7 +341,7 @@ export default function VerifyEmail() {
     }
   }, [actionData]);
 
-  // Focus first OTP field.
+
   useEffect(() => {
     inputRefs.current[0]?.focus();
   }, []);
@@ -352,8 +453,9 @@ export default function VerifyEmail() {
         </h1>
 
         <p className="verification-description">
-          We've sent a six-digit verification code to
-          {" "}
+          {source === "login"
+            ? "Your account hasn't been verified yet. Check your inbox for a verification code sent to "
+            : "We've sent a six-digit verification code to "}
           <strong>{email || "your registered email"}</strong>.
           Enter the code below to activate your account.
         </p>
@@ -371,10 +473,30 @@ export default function VerifyEmail() {
           </div>
         ) : (
           <>
+            {autoSendMessage && (
+              <div
+                className={`verification-message ${
+                  autoSendMessage.type === "success"
+                    ? "is-success"
+                    : autoSendMessage.type === "error"
+                      ? "is-error"
+                      : ""
+                }`}
+                role="status"
+              >
+                {autoSendMessage.type === "error" ? (
+                  <AlertCircle size={16} />
+                ) : (
+                  <CheckCircle2 size={16} />
+                )}
+
+                <span>{autoSendMessage.text}</span>
+              </div>
+            )}
+
             <Form
               method="post"
               className="verification-form"
-              onSubmit={() => {}}
             >
               <input
                 type="hidden"
@@ -419,19 +541,14 @@ export default function VerifyEmail() {
                     type="text"
                     inputMode="numeric"
                     autoComplete={
-                      index === 0
-                        ? "one-time-code"
-                        : "off"
+                      index === 0 ? "one-time-code" : "off"
                     }
                     maxLength={6}
                     value={digit}
                     disabled={isSubmitting}
                     aria-label={`Verification digit ${index + 1}`}
                     onChange={(event) =>
-                      handleOtpChange(
-                        index,
-                        event.target.value
-                      )
+                      handleOtpChange(index, event.target.value)
                     }
                     onKeyDown={(event) =>
                       handleKeyDown(index, event)
@@ -465,9 +582,7 @@ export default function VerifyEmail() {
                     setShowPassword((previous) => !previous)
                   }
                   aria-label={
-                    showPassword
-                      ? "Hide password"
-                      : "Show password"
+                    showPassword ? "Hide password" : "Show password"
                   }
                 >
                   {showPassword ? (
@@ -557,9 +672,7 @@ export default function VerifyEmail() {
                   name="intent"
                   value="resend"
                   className="verification-resend-button"
-                  disabled={
-                    resendTimer > 0 || isSubmitting
-                  }
+                  disabled={resendTimer > 0 || isSubmitting}
                 >
                   {isResending ? (
                     <>

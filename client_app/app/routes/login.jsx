@@ -19,6 +19,7 @@ export function meta() {
 const API_URI = import.meta.env.VITE_API_URL;
 console.log(API_URI)
 
+
 export async function action({ request }) {
   const info = await request.formData();
 
@@ -50,24 +51,48 @@ export async function action({ request }) {
       body: JSON.stringify({ email, password }),
     });
 
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
+    const loginData = await res.json().catch(() => ({}));
 
+   
+    if (loginData?.data?.nextStep === "VERIFY_EMAIL") {
+      const userId = loginData.data.userId;
+      const registeredEmail = loginData.data.email || email;
+
+      if (!userId) {
+        return data(
+          { error: "Unable to continue email verification. Please try again." },
+          { status: 502 }
+        );
+      }
+
+      return redirect(
+    `/verify-email?userId=${encodeURIComponent(userId)}&email=${encodeURIComponent(registeredEmail)}&source=login`
+  );
+    }
+
+
+    if (!res.ok) {
       return data(
         {
-          error: errorData.message || "Login failed. Please try again.",
+          error: loginData.message || "Login failed. Please try again.",
         },
         { status: res.status }
       );
     }
 
     const headers = new Headers();
-    const cookies = typeof res.headers.getSetCookie === "function"
-      ? res.headers.getSetCookie()
-      : [res.headers.get("Set-Cookie")].filter(Boolean);
-    for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+
+    const cookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : [res.headers.get("Set-Cookie")].filter(Boolean);
+
+    for (const cookie of cookies) {
+      headers.append("Set-Cookie", cookie);
+    }
 
     return redirect("/dashboard", { headers });
+
   } catch (err) {
     console.error("Login error:", err);
 
@@ -79,6 +104,9 @@ export async function action({ request }) {
     );
   }
 }
+
+
+
 
 export default function Login() {
   return (

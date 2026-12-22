@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { Form, Link, useNavigation,  } from "react-router";
-import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 
+import { useState } from "react";
+import { Form, Link, useNavigation } from "react-router";
+import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 
 import GoogleMark from "../signup/GoogleMark.jsx";
 import { validateLogin } from "../../utils/loginValidation.js";
@@ -25,6 +25,9 @@ export default function LoginForm({ actionData }) {
   const actionErrors = actionData?.errors ?? {};
   const allErrors = { ...actionErrors, ...errors };
   const hasErrors = Object.keys(allErrors).length > 0;
+
+ 
+  const serverError = actionData?.error;
 
   function updateValue(event) {
     const { name, value, checked, type } = event.target;
@@ -81,6 +84,7 @@ export default function LoginForm({ actionData }) {
         onSubmit={handleSubmit}
         noValidate
       >
+        {/* Email field */}
         <div className="signup-field">
           <label htmlFor="login-email">Email address</label>
 
@@ -118,6 +122,7 @@ export default function LoginForm({ actionData }) {
           )}
         </div>
 
+        {/* Password field */}
         <div className="signup-field">
           <div className="login-password-label">
             <label htmlFor="login-password">Password</label>
@@ -183,6 +188,7 @@ export default function LoginForm({ actionData }) {
           )}
         </div>
 
+        {/* Remember me */}
         <div className="login-remember-row">
           <label>
             <input
@@ -200,6 +206,7 @@ export default function LoginForm({ actionData }) {
           </span>
         </div>
 
+        {/* Submit button */}
         <button
           className="signup-submit"
           type="submit"
@@ -209,19 +216,24 @@ export default function LoginForm({ actionData }) {
           {!isSubmitting && <span aria-hidden="true">→</span>}
         </button>
 
+        {/* Backend and frontend messages */}
         <div
-          className={`signup-form-notice${hasErrors ? " is-error" : ""}`}
+          className={`signup-form-notice${
+            hasErrors || serverError ? " is-error" : ""
+          }`}
           aria-live="polite"
-          role={hasErrors ? "alert" : "status"}
+          role={hasErrors || serverError ? "alert" : "status"}
         >
-          {hasErrors
-            ? "Check the highlighted fields and try again."
-            : notice || actionData?.notice || ""}
+          {serverError ||
+            (hasErrors
+              ? "Check the highlighted fields and try again."
+              : notice || actionData?.notice || "")}
         </div>
       </Form>
 
       <p className="signup-signin">
-        Don&apos;t have an account? <Link to="/signup">Create account</Link>
+        Don&apos;t have an account?{" "}
+        <Link to="/signup">Create account</Link>
       </p>
     </>
   );

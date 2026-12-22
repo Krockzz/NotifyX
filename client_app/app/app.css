@@ -2448,3 +2448,145 @@ button { font: inherit; }
   }
 }
 
+/* Keep the verification controls aligned within the card. */
+.verification-preview {
+  --verification-ink: #18223a;
+  --verification-muted: #56637a;
+  --verification-border: #dcd9ee;
+}
+
+.verification-preview .verification-card {
+  width: min(100%, 470px);
+  min-width: 0;
+}
+
+.verification-preview .verification-form {
+  width: 100%;
+  min-width: 0;
+}
+
+.verification-preview .verification-label {
+  margin-bottom: 9px;
+  color: var(--verification-ink);
+  line-height: 1.4;
+}
+
+.verification-preview .verification-code-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 10px);
+  width: 100%;
+  margin: 0 0 23px;
+}
+
+.verification-preview .verification-code-box {
+  width: 100%;
+  min-width: 0;
+  height: clamp(46px, 12vw, 56px);
+  padding: 0;
+  border-color: var(--verification-border);
+  border-radius: 10px;
+  background: #f9f7ff;
+  color: var(--verification-ink);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: clamp(19px, 5vw, 23px);
+  line-height: 1;
+}
+
+.verification-preview .verification-code-box:focus {
+  border-color: #7952dc;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(121, 82, 220, .15);
+}
+
+.verification-preview .verification-password-wrapper {
+  position: relative;
+  width: 100%;
+  margin-bottom: 22px;
+}
+
+.verification-preview .verification-password-wrapper input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 48px 0 14px;
+  border: 1px solid var(--verification-border);
+  border-radius: 10px;
+  outline: none;
+  background: #f9f7ff;
+  color: var(--verification-ink);
+  font-size: 15px;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+
+.verification-preview .verification-password-wrapper input::placeholder {
+  color: #667189;
+}
+
+.verification-preview .verification-password-wrapper input:focus {
+  border-color: #7952dc;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(121, 82, 220, .15);
+}
+
+.verification-preview .verification-password-wrapper button {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #66548f;
+  cursor: pointer;
+}
+
+.verification-preview .verification-password-wrapper button:hover {
+  background: #eee8ff;
+  color: #5634bc;
+}
+
+.verification-preview .verification-password-wrapper button:focus-visible,
+.verification-preview .verification-action:focus-visible,
+.verification-preview .verification-resend-button:focus-visible {
+  outline: 2px solid #6941d9;
+  outline-offset: 3px;
+}
+
+.verification-preview .verification-action {
+  min-height: 48px;
+  background: linear-gradient(110deg, #7442e6, #4f46e5);
+  box-shadow: 0 5px 16px rgba(100, 65, 217, .2);
+}
+
+.verification-preview .verification-resend {
+  margin-top: 20px;
+  text-align: center;
+  color: var(--verification-muted);
+}
+
+.verification-preview .verification-resend-button {
+  color: #6444c4;
+}
+
+@media (max-width: 480px) {
+  .verification-preview {
+    padding: 16px;
+  }
+
+  .verification-preview .verification-card {
+    padding: 24px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verification-preview .verification-password-wrapper input {
+    transition: none;
+  }
+}
+
