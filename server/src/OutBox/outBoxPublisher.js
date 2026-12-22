@@ -179,10 +179,13 @@ const processOutBox = async () => {
       console.log(
         `Test delay: ${process.env.OUTBOX_TEST_DELAY_MS}ms`
       );
-
+    /*
       await sleep(
         Number(process.env.OUTBOX_TEST_DELAY_MS)
       );
+
+    */
+   
     }
 
     await sendEvent(

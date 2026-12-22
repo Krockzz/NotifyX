@@ -9,8 +9,8 @@ const OUTBOX_POLL_INTERVAL = 5000;
 
 await connectProducer();
 
-const sleep = (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = async (ms) => {
+    return new Promise((resolve) => setTimeout(resolve, ms))};
 
 const startOutboxPublisher = async () => {
     console.log("Outbox publisher started");
