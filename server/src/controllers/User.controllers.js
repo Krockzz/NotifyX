@@ -124,7 +124,7 @@ const RegisterUser = asyncHandler(async (req, res) => {
     }
 
   
-    const existingUsername = await prisma.user.findUnique({
+    const existingUsername = await prisma.user.findFirst({
         where: {
             UserName
         }
