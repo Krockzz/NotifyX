@@ -6,7 +6,8 @@ import { Prisma } from "@prisma/client";
 import { sendEvent } from "../kafka/producer.js";
 import { getEntityId } from "../utils/ExtractEntity.js";
 import { writeAuditEntry } from "../services/auditLedger.services.js";
-
+import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 
 
 const ingestEvent = asyncHandler(async (req, res) => {
@@ -34,7 +35,6 @@ const ingestEvent = asyncHandler(async (req, res) => {
         );
     }
 
-  
     const application = req.application;
 
     if (!application) {
@@ -50,6 +50,8 @@ const ingestEvent = asyncHandler(async (req, res) => {
             "Application is inactive"
         );
     }
+
+    const eventTypeLookupStart = performance.now();
 
     const eventType = await prisma.eventType.findFirst({
         where: {
@@ -70,6 +72,15 @@ const ingestEvent = asyncHandler(async (req, res) => {
         },
     });
 
+    const eventTypeLookupEnd = performance.now();
+
+    console.log("[NotifyX EventType Lookup Timing]", {
+        vu: req.headers["x-k6-vu"] || "unknown",
+        lookupMs: Number(
+            (eventTypeLookupEnd - eventTypeLookupStart).toFixed(2)
+        ),
+    });
+
     if (!eventType) {
         throw new ApiError(
             404,
@@ -84,70 +95,252 @@ const ingestEvent = asyncHandler(async (req, res) => {
         );
     }
 
-
+    
     const entityId = getEntityId(
         payload,
         eventType.entityGrp.entityIdPath
     );
 
-
     const routingKey = `${application.id}#${entityId}`;
 
-    console.log("This one is the routing key", routingKey)
+    console.log("This one is the routing key", routingKey);
 
 
-    const event = await prisma.$transaction(async (tx) => {
-        // Serialize event creation with application deletion.
-        const lockedApplications = await tx.$queryRaw`
-            SELECT "id", "isActive"
+    const eventId = randomUUID();
+    const auditId = randomUUID();
+
+ 
+    const databaseWriteStart = performance.now();
+
+    const persistedEvents = await prisma.$queryRaw`
+        WITH locked_application AS MATERIALIZED (
+            SELECT
+                "id",
+                "isActive"
             FROM "Application"
             WHERE "id" = ${application.id}
-            FOR UPDATE
-        `;
+            FOR SHARE
+        ),
 
-        const lockedApplication = lockedApplications[0];
+        locked_event_type AS MATERIALIZED (
+            SELECT
+                et."id",
+                et."appId",
+                et."eventCode",
+                et."isActive",
+                et."entityGrpId"
+            FROM "EventType" et
+            JOIN locked_application a
+                ON a."id" = et."appId"
+            WHERE et."id" = ${eventType.id}
+            FOR SHARE OF et
+        ),
 
-        if (!lockedApplication) {
-            throw new ApiError(404, "Application not found");
-        }
+        locked_entity_group AS MATERIALIZED (
+            SELECT
+                eg."id",
+                eg."appId",
+                eg."entityIdPath"
+            FROM "EntityGrp" eg
+            JOIN locked_event_type et
+                ON et."appId" = eg."appId"
+                AND et."entityGrpId" = eg."id"
+            FOR SHARE OF eg
+        ),
 
-        if (!lockedApplication.isActive) {
-            throw new ApiError(403, "Application is inactive");
-        }
+        validation AS MATERIALIZED (
+            SELECT
+                CASE
+                    WHEN a."id" IS NULL
+                        THEN 'APPLICATION_NOT_FOUND'
 
-        const persistedEvent = await tx.event.create({
-            data: {
-                appId: application.id,
-                eventTypeId: eventType.id,
-                routingKey,
-                payload,
-            },
-            select: {
-                id: true,
-                appId: true,
-                eventTypeId: true,
-                apiKeyId: true,
-                routingKey: true,
-                payload: true,
-                created_at: true,
-            },
-        });
+                    WHEN a."isActive" = false
+                        THEN 'APPLICATION_INACTIVE'
 
-        await writeAuditEntry({
-            tx,
-            appId: application.id,
-            eventId: persistedEvent.id,
-            action: "EVENT_RECEIVED",
-            status: "SUCCESS",
-            metadata: {
-                eventCode: eventType.eventCode
-            }
-        });
+                    WHEN et."id" IS NULL
+                        THEN 'EVENT_TYPE_NOT_FOUND'
 
-        return persistedEvent;
+                    WHEN et."isActive" = false
+                        THEN 'EVENT_TYPE_INACTIVE'
+
+                    WHEN et."eventCode" IS DISTINCT FROM ${eventCode.trim()}
+                        THEN 'EVENT_TYPE_CHANGED'
+
+                    WHEN et."entityGrpId" IS DISTINCT FROM ${eventType.entityGrp.id}
+                        THEN 'ENTITY_GROUP_CHANGED'
+
+                    WHEN eg."id" IS NULL
+                        THEN 'ENTITY_GROUP_NOT_FOUND'
+
+                    WHEN eg."entityIdPath" IS DISTINCT FROM ${eventType.entityGrp.entityIdPath}
+                        THEN 'ENTITY_PATH_CHANGED'
+
+                    ELSE 'OK'
+                END AS "status"
+
+            FROM (SELECT 1) seed
+
+            LEFT JOIN locked_application a
+                ON true
+
+            LEFT JOIN locked_event_type et
+                ON et."appId" = a."id"
+
+            LEFT JOIN locked_entity_group eg
+                ON eg."appId" = et."appId"
+                AND eg."id" = et."entityGrpId"
+        ),
+
+        created_event AS (
+            INSERT INTO "Event" (
+                "id",
+                "appId",
+                "eventTypeId",
+                "routingKey",
+                "payload",
+                "created_at"
+            )
+            SELECT
+                ${eventId},
+                a."id",
+                et."id",
+                ${routingKey},
+                ${JSON.stringify(payload)}::jsonb,
+                NOW()
+
+            FROM validation v
+            CROSS JOIN locked_application a
+            CROSS JOIN locked_event_type et
+            CROSS JOIN locked_entity_group eg
+
+            WHERE v."status" = 'OK'
+
+            RETURNING
+                "id",
+                "appId",
+                "eventTypeId",
+                "apiKeyId",
+                "routingKey",
+                "payload",
+                "created_at"
+        ),
+
+        created_audit AS (
+            INSERT INTO "AuditLedger" (
+                "id",
+                "appId",
+                "eventId",
+                "action",
+                "status",
+                "metadata",
+                "created_at"
+            )
+            SELECT
+                ${auditId},
+                "appId",
+                "id",
+                'EVENT_RECEIVED',
+                'SUCCESS',
+                ${JSON.stringify({
+                    eventCode: eventType.eventCode,
+                })}::jsonb,
+                NOW()
+
+            FROM created_event
+
+            RETURNING "id"
+        )
+
+        SELECT
+            v."status",
+            e."id",
+            e."appId",
+            e."eventTypeId",
+            e."apiKeyId",
+            e."routingKey",
+            e."payload",
+            e."created_at"
+
+        FROM validation v
+        LEFT JOIN created_event e
+            ON true
+    `;
+
+    const databaseWriteEnd = performance.now();
+
+    console.log("[NotifyX Database Write Timing]", {
+        vu: req.headers["x-k6-vu"] || "unknown",
+        databaseWriteMs: Number(
+            (databaseWriteEnd - databaseWriteStart).toFixed(2)
+        ),
     });
 
-    
+  
+    const result = persistedEvents[0];
+
+    if (!result) {
+        throw new ApiError(
+            500,
+            "Unexpected event ingestion result"
+        );
+    }
+
+    switch (result.status) {
+        case "APPLICATION_NOT_FOUND":
+            throw new ApiError(
+                404,
+                "Application not found"
+            );
+
+        case "APPLICATION_INACTIVE":
+            throw new ApiError(
+                403,
+                "Application is inactive"
+            );
+
+        case "EVENT_TYPE_NOT_FOUND":
+            throw new ApiError(
+                404,
+                "Event type not found"
+            );
+
+        case "EVENT_TYPE_INACTIVE":
+            throw new ApiError(
+                404,
+                "Event type is inactive"
+            );
+
+        case "EVENT_TYPE_CHANGED":
+        case "ENTITY_GROUP_CHANGED":
+        case "ENTITY_GROUP_NOT_FOUND":
+        case "ENTITY_PATH_CHANGED":
+            throw new ApiError(
+                409,
+                "Event configuration changed. Please retry the request."
+            );
+
+        case "OK":
+            break;
+
+        default:
+            throw new ApiError(
+                500,
+                "Unexpected event ingestion status"
+            );
+    }
+
+   
+    const event = {
+        id: result.id,
+        appId: result.appId,
+        eventTypeId: result.eventTypeId,
+        apiKeyId: result.apiKeyId,
+        routingKey: result.routingKey,
+        payload: result.payload,
+        created_at: result.created_at,
+    };
+
+    // const kafkaPublishStart = performance.now();
 
     await sendEvent(
         "naas-events",
@@ -162,15 +355,27 @@ const ingestEvent = asyncHandler(async (req, res) => {
         }
     );
 
-    return res
-        .status(201)
-        .json(
-            new ApiResponse(
-                201,
-                event,
-                "Event created successfully"
-            )
-        );
+    /*
+
+    const kafkaPublishEnd = performance.now();
+
+    console.log("[NotifyX Kafka Publish Timing]", {
+        vu: req.headers["x-k6-vu"] || "unknown",
+        kafkaPublishMs: Number(
+            (kafkaPublishEnd - kafkaPublishStart).toFixed(2)
+        ),
+    });
+
+    */
+
+
+    return res.status(201).json(
+        new ApiResponse(
+            201,
+            event,
+            "Event created successfully"
+        )
+    );
 });
 
 
